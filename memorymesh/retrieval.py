@@ -1,0 +1,226 @@
+"""Answer questions from memory.
+
+1. understand_question(): find the entity, attribute, environment, date and question type
+   using simple rules (fast, free and repeatable).
+2. The matching SQL query fetches the facts.
+3. build_answer() writes the answer from those facts with a fixed template, so the facts
+   in the answer always match the database.
+4. (Optional) polish_with_ai() asks Gemini to reword the answer. The reworded answer is
+   used only if it still cites the same memory IDs; otherwise the template answer stays.
+"""
+import re
+from dataclasses import dataclass, field
+from typing import Optional
+
+from . import db, signals
+from .llm import LLMError, call_gemini
+from .normalize import ATTRIBUTES, attribute_label, normalize_scope, value_key
+
+INTENTS = ("current", "as_of", "history", "known_at", "ever", "review")
+
+
+@dataclass
+class Query:
+    question: str
+    entity: Optional[str] = None
+    attribute: Optional[str] = None
+    scope: Optional[str] = None
+    date: Optional[str] = None
+    value: Optional[str] = None
+    intent: str = "current"
+
+
+@dataclass
+class Answer:
+    text: str
+    facts: list = field(default_factory=list)   # rows used to answer
+    query: Optional[Query] = None
+    polished: bool = False
+
+
+def understand_question(conn, question: str) -> Query:
+    q = Query(question=question)
+    lowered = question.lower()
+
+    for name in sorted(db.entity_names(conn), key=len, reverse=True):
+        if re.search(r"\b" + re.escape(name.lower()) + r"\b", lowered):
+            q.entity = name
+            break
+
+    for attribute, info in ATTRIBUTES.items():
+        if any(word in lowered for word in info["keywords"]):
+            q.attribute = attribute
+            break
+
+    scope = re.search(r"\b(production|prod|staging|stage|development|dev|testing|test|qa)\b", lowered)
+    q.scope = normalize_scope(scope.group(1)) if scope else None
+
+    dates = signals.parse_dates(question, db.now_iso()[:10])
+    q.date = dates[0] if dates else None
+
+    version = re.search(r"\b\d+\.\d+(?:\.\d+)*\b", question)
+    q.value = version.group(0) if version else None
+
+    if re.search(r"\b(review|pending|waiting|unresolved|conflicts?)\b", lowered) and not q.entity:
+        q.intent = "review"
+    elif re.search(r"\b(know|knew|believe|believed|aware)\b", lowered) and q.date:
+        q.intent = "known_at"
+    elif re.search(r"\bever\b", lowered):
+        q.intent = "ever"
+    elif re.search(r"\b(when did|when was|history|timeline|change|changed|previous|before)\b", lowered) and not q.date:
+        q.intent = "history"
+    elif q.date:
+        q.intent = "as_of"
+    return q
+
+
+def _base_filters(q: Query):
+    sql, params = " WHERE 1 = 1", []
+    if q.entity:
+        sql += " AND e.name = ?"
+        params.append(q.entity)
+    if q.attribute:
+        sql += " AND m.attribute = ?"
+        params.append(q.attribute)
+    if q.scope:
+        sql += " AND m.scope = ?"
+        params.append(q.scope)
+    return sql, params
+
+
+def _label(row) -> str:
+    scope = "" if row["scope"] == "general" else f" ({row['scope']})"
+    return f"{row['entity_name']}{scope} · {attribute_label(row['attribute'])}"
+
+
+def _since(row) -> str:
+    approx = " (approx.)" if row["valid_from_approx"] else ""
+    return f"since {row['valid_from']}{approx}" if row["valid_from"] else ""
+
+
+def _period(row) -> str:
+    start = row["valid_from"] or "?"
+    end = row["valid_to"] or "now"
+    approx = " (start approx.)" if row["valid_from_approx"] else ""
+    return f"{start} → {end}{approx}"
+
+
+def build_answer(conn, q: Query) -> Answer:
+    if q.intent == "review":
+        rows = conn.execute(db.MEMORY_SELECT + " WHERE m.status = 'pending_review' ORDER BY m.id").fetchall()
+        if not rows:
+            return Answer("Nothing is waiting for review.", [], q)
+        lines = [f"- {_label(r)} = {r['value']} [M{r['id']}], from {r['source_name']}" for r in rows]
+        return Answer(f"{len(rows)} item(s) are waiting for human review:\n" + "\n".join(lines), rows, q)
+
+    if not q.entity and not q.attribute:
+        return Answer("I could not tell which entity or attribute the question is about. "
+                      "Try naming it, e.g. 'What Python version does Server A use?'", [], q)
+
+    where, params = _base_filters(q)
+
+    if q.intent == "current":
+        rows = conn.execute(db.MEMORY_SELECT + where + " AND m.status = 'active' ORDER BY m.scope, m.id",
+                            params).fetchall()
+        pending = conn.execute(db.MEMORY_SELECT + where + " AND m.status = 'pending_review'", params).fetchall()
+        if not rows and not pending:
+            return Answer("I have no stored memory that answers this. I won't guess.", [], q)
+        lines = []
+        for r in rows:
+            sources = db.memory_sources(conn, r["id"])
+            src = f"{len(sources)} sources: {', '.join(sources)}" if len(sources) > 1 else f"source: {sources[0]}"
+            lines.append(f"- {_label(r)} = **{r['value']}** {_since(r)} [M{r['id']}] ({src})")
+        text = "Current memory:\n" + "\n".join(lines) if rows else "No confirmed value is stored."
+        if pending:
+            text += "\n\nUnresolved (waiting for review, not counted as true):\n" + "\n".join(
+                f"- {_label(r)} = {r['value']} [M{r['id']}], from {r['source_name']}" for r in pending)
+        return Answer(text, list(rows) + list(pending), q)
+
+    if q.intent == "as_of":
+        rows = conn.execute(
+            db.MEMORY_SELECT + where +
+            " AND m.status IN ('active', 'historical') AND m.valid_from <= ?"
+            " AND (m.valid_to IS NULL OR m.valid_to > ?) ORDER BY m.scope",
+            params + [q.date, q.date]).fetchall()
+        if not rows:
+            return Answer(f"I have no memory of what was true on {q.date}.", [], q)
+        lines = [f"- {_label(r)} = **{r['value']}** [M{r['id']}] (valid {_period(r)})" for r in rows]
+        return Answer(f"On {q.date}:\n" + "\n".join(lines), rows, q)
+
+    if q.intent == "known_at":
+        moment = q.date + "T23:59:59"
+        rows = conn.execute(
+            db.MEMORY_SELECT + where +
+            " AND m.status IN ('active', 'historical', 'corrected') AND m.recorded_at <= ?"
+            " AND (m.superseded_at IS NULL OR m.superseded_at > ?) ORDER BY m.scope",
+            params + [moment, moment]).fetchall()
+        if not rows:
+            return Answer(f"On {q.date}, MemoryMesh had not recorded anything about this yet.", [], q)
+        lines = [f"- {_label(r)} = **{r['value']}** [M{r['id']}] (learned {r['recorded_at'][:10]} "
+                 f"from {r['source_name']})" for r in rows]
+        return Answer(f"What MemoryMesh believed at the end of {q.date}:\n" + "\n".join(lines) +
+                      "\n\n(Limitation: this replays values and statuses; later date corrections "
+                      "are shown with their corrected dates.)", rows, q)
+
+    if q.intent == "ever":
+        rows = conn.execute(db.MEMORY_SELECT + where + " ORDER BY m.id", params).fetchall()
+        if q.value:
+            rows = [r for r in rows if value_key(r["attribute"], r["value"]) == q.value]
+        if not rows:
+            return Answer("No. Nothing like that has ever been recorded.", [], q)
+        true_rows = [r for r in rows if r["status"] in ("active", "historical")]
+        if true_rows:
+            lines = [f"- {_label(r)} = {r['value']} [M{r['id']}] (valid {_period(r)}, {r['status']})"
+                     for r in true_rows]
+            return Answer("Yes:\n" + "\n".join(lines), true_rows, q)
+        lines = []
+        for r in rows:
+            reason = conn.execute("SELECT explanation FROM decisions WHERE memory_id = ? ORDER BY id DESC LIMIT 1",
+                                  (r["id"],)).fetchone()
+            lines.append(f"- [M{r['id']}] {r['value']} from {r['source_name']} was {r['status'].replace('_', ' ')}: "
+                         f"{reason['explanation'] if reason else ''}")
+        return Answer("No. Memory has never accepted this. Claims that were received:\n" + "\n".join(lines), rows, q)
+
+    # history
+    rows = conn.execute(db.MEMORY_SELECT + where +
+                        " AND m.status IN ('active', 'historical', 'corrected') ORDER BY m.scope, m.valid_from, m.id",
+                        params).fetchall()
+    if not rows:
+        return Answer("I have no history for this.", [], q)
+    lines = []
+    for r in rows:
+        lines.append(f"- {_label(r)} = **{r['value']}** [M{r['id']}] valid {_period(r)} — {r['status']}")
+        for h in conn.execute("SELECT * FROM memory_history WHERE memory_id = ? AND change = 'date_corrected' "
+                              "AND field = 'valid_from'", (r["id"],)):
+            lines.append(f"    - start date corrected from {h['old_value']} to {h['new_value']} "
+                         f"(on {h['changed_at'][:10]})")
+    return Answer("History:\n" + "\n".join(lines), rows, q)
+
+
+POLISH_PROMPT = """Rewrite the ANSWER below as a short, friendly reply to the QUESTION.
+Use ONLY the facts in the ANSWER. Keep every memory ID like [M3] next to the fact it supports.
+Do not add any fact, date or value that is not in the ANSWER. If the ANSWER says it does not know, say so.
+
+QUESTION: {question}
+
+ANSWER:
+{answer}
+"""
+
+
+def polish_with_ai(conn, answer: Answer) -> Answer:
+    """Optional: let Gemini reword the answer. Falls back silently to the template answer."""
+    ids = set(re.findall(r"\[M\d+\]", answer.text))
+    try:
+        text = call_gemini(POLISH_PROMPT.format(question=answer.query.question, answer=answer.text),
+                           conn=conn, as_json=False)
+    except LLMError:
+        return answer
+    if set(re.findall(r"\[M\d+\]", text)) != ids:
+        return answer   # the AI dropped or invented a citation, so do not trust the rewording
+    return Answer(text, answer.facts, answer.query, polished=True)
+
+
+def ask(conn, question: str, use_ai: bool = False) -> Answer:
+    answer = build_answer(conn, understand_question(conn, question))
+    return polish_with_ai(conn, answer) if use_ai else answer

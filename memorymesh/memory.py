@@ -1,0 +1,248 @@
+"""The pipeline: text in -> claims -> decision -> database changes.
+
+Every change happens inside one database transaction ("with conn:"). If anything
+fails halfway, SQLite undoes the whole step, so memory is never left half-updated.
+Nothing is ever deleted: old values change status and the change is written to
+memory_history.
+"""
+from dataclasses import dataclass, field
+from typing import Optional
+
+from . import db
+from .engine import decide
+from .extractor import extract
+from .models import Claim, Decision
+from .normalize import entity_key
+
+
+@dataclass
+class ClaimOutcome:
+    claim: Claim
+    decision: Decision
+    memory_id: Optional[int]
+    decision_id: int
+
+
+@dataclass
+class IngestReport:
+    observation_id: Optional[int]
+    method: str
+    outcomes: list = field(default_factory=list)
+    warning: Optional[str] = None
+    error: Optional[str] = None
+
+
+def _active(conn, entity_id: int, attribute: str) -> list:
+    return conn.execute(db.MEMORY_SELECT + " WHERE m.entity_id = ? AND m.attribute = ? AND m.status = 'active'",
+                        (entity_id, attribute)).fetchall()
+
+
+def _insert_memory(conn, entity_id, claim: Claim, status, observation, source, valid_to=None) -> int:
+    cur = conn.execute(
+        """INSERT INTO memories (entity_id, attribute, value, scope, claim_type, valid_from,
+               valid_from_approx, valid_to, status, observation_id, source_id, recorded_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (entity_id, claim.attribute, claim.value, claim.scope, claim.claim_type, claim.valid_from,
+         int(claim.valid_from_approx), valid_to, status, observation["id"], source["id"],
+         observation["observed_at"]))
+    memory_id = cur.lastrowid
+    conn.execute("INSERT INTO evidence (memory_id, source_id, observation_id, added_at) VALUES (?, ?, ?, ?)",
+                 (memory_id, source["id"], observation["id"], observation["observed_at"]))
+    return memory_id
+
+
+def _history(conn, memory_id, decision_id, change, field_name=None, old=None, new=None, at=None):
+    conn.execute(
+        """INSERT INTO memory_history (memory_id, decision_id, change, field, old_value, new_value, changed_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)""",
+        (memory_id, decision_id, change, field_name, old, new, at or db.now_iso()))
+
+
+def _record_decision(conn, observation_id, memory_id, related_id, decision: Decision, by="rules") -> int:
+    cur = conn.execute(
+        """INSERT INTO decisions (observation_id, memory_id, related_memory_id, decision, sub_type,
+               explanation, decided_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+        (observation_id, memory_id, related_id, decision.decision, decision.sub_type,
+         decision.explanation, by, db.now_iso()))
+    return cur.lastrowid
+
+
+def apply_decision(conn, decision: Decision, claim: Claim, entity_id: int, observation, source) -> ClaimOutcome:
+    """Write one decision to the database. Call inside 'with conn:'."""
+    at = observation["observed_at"]
+    target = db.get_memory(conn, decision.target_id) if decision.target_id else None
+    memory_id = None
+    kind = decision.decision, decision.sub_type
+
+    if decision.decision == "COEXIST" and decision.sub_type == "historical":
+        memory_id = _insert_memory(conn, entity_id, claim, "historical", observation, source,
+                                   valid_to=target["valid_from"])
+    elif decision.decision == "COEXIST":
+        memory_id = _insert_memory(conn, entity_id, claim, "active", observation, source)
+    elif kind == ("MODIFY", "reinforce"):
+        memory_id = target["id"]
+        conn.execute("INSERT OR IGNORE INTO evidence (memory_id, source_id, observation_id, added_at) "
+                     "VALUES (?, ?, ?, ?)", (memory_id, source["id"], observation["id"], at))
+    elif kind == ("MODIFY", "date_correction"):
+        memory_id = target["id"]
+        old_date = target["valid_from"]
+        conn.execute("UPDATE memories SET valid_from = ?, valid_from_approx = 0 WHERE id = ?",
+                     (claim.valid_from, memory_id))
+        conn.execute("INSERT OR IGNORE INTO evidence (memory_id, source_id, observation_id, added_at) "
+                     "VALUES (?, ?, ?, ?)", (memory_id, source["id"], observation["id"], at))
+        # The value before it ended on the old date; it now ends on the corrected date
+        before = conn.execute(
+            "SELECT id FROM memories WHERE entity_id = ? AND attribute = ? AND scope = ? "
+            "AND status = 'historical' AND valid_to = ?",
+            (entity_id, target["attribute"], target["scope"], old_date)).fetchall()
+    elif kind == ("MODIFY", "refine"):
+        new_claim = Claim(**{**claim.__dict__, "valid_from": target["valid_from"],
+                             "valid_from_approx": bool(target["valid_from_approx"])})
+        memory_id = _insert_memory(conn, entity_id, new_claim, "active", observation, source)
+        conn.execute("UPDATE memories SET status = 'historical', superseded_at = ? WHERE id = ?",
+                     (at, target["id"]))
+    elif kind == ("REPLACE", "supersede"):
+        memory_id = _insert_memory(conn, entity_id, claim, "active", observation, source)
+        conn.execute("UPDATE memories SET status = 'historical', valid_to = ?, superseded_at = ? WHERE id = ?",
+                     (claim.valid_from, at, target["id"]))
+    elif kind == ("REPLACE", "correction"):
+        start = target["valid_from"] if claim.valid_from_approx else claim.valid_from
+        new_claim = Claim(**{**claim.__dict__, "valid_from": start,
+                             "valid_from_approx": claim.valid_from_approx and bool(target["valid_from_approx"])})
+        memory_id = _insert_memory(conn, entity_id, new_claim, "active", observation, source)
+        conn.execute("UPDATE memories SET status = 'corrected', superseded_at = ? WHERE id = ?",
+                     (at, target["id"]))
+    elif decision.decision == "REJECT":
+        memory_id = _insert_memory(conn, entity_id, claim, "rejected", observation, source)
+    elif decision.decision == "REVIEW":
+        memory_id = _insert_memory(conn, entity_id, claim, "pending_review", observation, source)
+    else:
+        raise ValueError(f"Unknown decision {kind}")
+
+    decision_id = _record_decision(conn, observation["id"], memory_id, decision.target_id, decision)
+
+    # History entries so the timeline can explain every change
+    if kind == ("MODIFY", "reinforce"):
+        _history(conn, memory_id, decision_id, "reinforced", "source", None, source["name"], at)
+    elif kind == ("MODIFY", "date_correction"):
+        _history(conn, memory_id, decision_id, "date_corrected", "valid_from", old_date, claim.valid_from, at)
+        for row in before:
+            conn.execute("UPDATE memories SET valid_to = ? WHERE id = ?", (claim.valid_from, row["id"]))
+            _history(conn, row["id"], decision_id, "date_corrected", "valid_to", old_date, claim.valid_from, at)
+    else:
+        status_word = {"REJECT": "rejected", "REVIEW": "sent_to_review"}.get(decision.decision, "created")
+        _history(conn, memory_id, decision_id, status_word, "value", None, claim.value, at)
+        if target is not None and decision.decision in ("REPLACE", "MODIFY"):
+            change = {"supersede": "superseded", "correction": "corrected", "refine": "refined"}[decision.sub_type]
+            _history(conn, target["id"], decision_id, change, "status", "active",
+                     "corrected" if decision.sub_type == "correction" else "historical", at)
+
+    return ClaimOutcome(claim, decision, memory_id, decision_id)
+
+
+def ingest(conn, text: str, source_name: str = "Me", trust_level: str = "normal",
+           observed_at: str = None, mode: str = None, demo_claims: list = None) -> IngestReport:
+    """Store a piece of text and decide what each fact in it does to memory."""
+    text = (text or "").strip()
+    if not text:
+        return IngestReport(None, "failed", error="Please enter some text.")
+    observed_at = observed_at or db.now_iso()
+    if len(observed_at) == 10:
+        observed_at += "T09:00:00"
+
+    with conn:
+        source = db.get_or_create_source(conn, source_name, trust_level)
+        cur = conn.execute("INSERT INTO observations (text, source_id, observed_at) VALUES (?, ?, ?)",
+                           (text, source["id"], observed_at))
+        observation = conn.execute("SELECT * FROM observations WHERE id = ?", (cur.lastrowid,)).fetchone()
+
+    result = extract(text, observed_at[:10], db.entity_names(conn), conn=conn, mode=mode, demo_claims=demo_claims)
+    report = IngestReport(observation["id"], result.method, warning=result.warning, error=result.error)
+
+    with conn:
+        conn.execute("UPDATE observations SET extraction_method = ?, extraction_error = ? WHERE id = ?",
+                     (result.method, result.error, observation["id"]))
+        if result.error:
+            return report   # Nothing is changed in memory when extraction fails
+
+        for claim in result.claims:
+            key = entity_key(claim.entity)
+            entity = db.get_or_create_entity(conn, claim.entity, key or "it")
+            claim.entity = entity["name"]
+            active = _active(conn, entity["id"], claim.attribute)
+            same_scope = [r for r in active if r["scope"] == claim.scope]
+            other_scopes = [r for r in active if r["scope"] != claim.scope]
+            others = conn.execute(
+                "SELECT 1 FROM memories WHERE attribute = ? AND entity_id != ? AND status = 'active' LIMIT 1",
+                (claim.attribute, entity["id"])).fetchone() is not None
+            decision = decide(claim, source["trust_level"], same_scope, other_scopes, others)
+            report.outcomes.append(apply_decision(conn, decision, claim, entity["id"], observation, source))
+    return report
+
+
+# ---------------- Human review (Conflict Centre) ----------------
+
+REVIEW_CHOICES = {
+    "accept_new": "Accept the new claim (it replaces the current value)",
+    "keep_existing": "Keep the current value (reject the new claim)",
+    "keep_both": "Keep both (they are both true)",
+}
+
+
+def open_reviews(conn) -> list:
+    return conn.execute(
+        db.MEMORY_SELECT + " WHERE m.status = 'pending_review' ORDER BY m.recorded_at").fetchall()
+
+
+def review_context(conn, memory_id: int):
+    """The decision that sent this memory to review, and the memory it conflicts with."""
+    decision = conn.execute(
+        "SELECT * FROM decisions WHERE memory_id = ? AND decision = 'REVIEW' ORDER BY id DESC LIMIT 1",
+        (memory_id,)).fetchone()
+    related = db.get_memory(conn, decision["related_memory_id"]) if decision and decision["related_memory_id"] else None
+    return decision, related
+
+
+def resolve_review(conn, memory_id: int, choice: str, note: str = "") -> Decision:
+    """Apply a human decision to a pending memory."""
+    pending = db.get_memory(conn, memory_id)
+    if pending is None or pending["status"] != "pending_review":
+        raise ValueError("This item is not waiting for review.")
+    _, related = review_context(conn, memory_id)
+    if related is not None and related["status"] != "active":
+        related = None
+    at = db.now_iso()
+    note = f" Reviewer note: {note}" if note.strip() else ""
+
+    with conn:
+        if choice == "accept_new":
+            if related is not None:
+                conn.execute("UPDATE memories SET status = 'historical', valid_to = ?, superseded_at = ? WHERE id = ?",
+                             (pending["valid_from"], at, related["id"]))
+                decision = Decision("REPLACE", "human_accept", related["id"],
+                                    f"A reviewer accepted M{memory_id} ({pending['value']}). It replaces "
+                                    f"M{related['id']} ({related['value']}), which becomes historical.{note}")
+            else:
+                decision = Decision("COEXIST", "human_accept", None,
+                                    f"A reviewer accepted M{memory_id} ({pending['value']}).{note}")
+            conn.execute("UPDATE memories SET status = 'active' WHERE id = ?", (memory_id,))
+        elif choice == "keep_existing":
+            conn.execute("UPDATE memories SET status = 'rejected', superseded_at = ? WHERE id = ?", (at, memory_id))
+            decision = Decision("REJECT", "human_reject", related["id"] if related else None,
+                                f"A reviewer rejected M{memory_id} ({pending['value']}); "
+                                f"current memory is unchanged.{note}")
+        elif choice == "keep_both":
+            conn.execute("UPDATE memories SET status = 'active' WHERE id = ?", (memory_id,))
+            decision = Decision("COEXIST", "human_keep_both", related["id"] if related else None,
+                                f"A reviewer decided M{memory_id} ({pending['value']}) and the current value "
+                                f"are both true.{note}")
+        else:
+            raise ValueError(f"Unknown choice: {choice}")
+
+        decision_id = _record_decision(conn, pending["observation_id"], memory_id, decision.target_id,
+                                       decision, by="human")
+        _history(conn, memory_id, decision_id, f"review_{choice}", "status", "pending_review",
+                 "rejected" if choice == "keep_existing" else "active", at)
+        if choice == "accept_new" and related is not None:
+            _history(conn, related["id"], decision_id, "superseded", "status", "active", "historical", at)
+    return decision

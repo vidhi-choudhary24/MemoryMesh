@@ -1,0 +1,208 @@
+"""The five-decision engine: the heart of MemoryMesh.
+
+It answers one question: "a new claim has arrived; what should happen to memory?"
+
+It is pure Python rules, with no AI and no database access, so the same input
+always gives the same decision and every decision can be explained.
+
+The rules are checked IN ORDER. The first rule that matches decides.
+
+  1. Text tries to give the system orders           -> REJECT  (policy)
+  2. We cannot tell which thing the claim is about   -> REVIEW  (entity_unclear)
+  3. The claim has no value                          -> REVIEW  (incomplete)
+     The text says the value is NOT true             -> REVIEW  (negated)
+  4. It is a one-off event                           -> COEXIST (event)  - never overwrites anything
+  5. Source is unverified:
+        same as what we know                         -> MODIFY  (reinforce)
+        contradicts what we know                     -> REJECT  (low_credibility)
+        nothing to compare with                      -> REVIEW  (unverified_new)
+  6. The writer is unsure ("I think...")             -> REVIEW  (uncertain)
+  7. Context does not line up (general vs prod)      -> REVIEW  (scope_unclear)
+  8. Nothing stored yet for this entity+attribute+scope:
+        other scopes exist                           -> COEXIST (different_scope)
+        other entities have this attribute           -> COEXIST (different_entity)
+        otherwise                                    -> COEXIST (new_fact)
+  9. Something IS stored for the same entity+attribute+scope:
+        multi-valued attribute, new value            -> COEXIST (multi_value)
+        same value, correction with a new date       -> MODIFY  (date_correction)
+        same value                                   -> MODIFY  (reinforce)
+        more specific value (3.12 -> 3.12.4)         -> MODIFY  (refine)
+        explicit correction                          -> REPLACE (correction)
+        explicit date earlier than current fact      -> COEXIST (historical)
+        change word or explicit later date           -> REPLACE (supersede)
+        different value, no sign of change           -> REVIEW  (conflict)
+
+Safeguard built into rule 9: a different value from the AI is NEVER enough on
+its own to replace a memory. REPLACE needs a change word or an explicit date
+found in the original text by signals.py, or an explicit correction.
+"""
+from .models import Claim, Decision
+from .normalize import attribute_kind, attribute_label, is_more_specific, is_vague_entity, value_key
+
+
+def _describe(row) -> str:
+    """'M3 (Server A · Python version · production = 3.10, from Ops Wiki)'"""
+    return (f"M{row['id']} ({row['entity_name']} · {attribute_label(row['attribute'])} · "
+            f"{row['scope']} = {row['value']}, from {row['source_name']})")
+
+
+def decide(claim: Claim, source_trust: str, same_scope: list, other_scopes: list,
+           other_entities_have_attribute: bool = False) -> Decision:
+    """Decide what to do with a new claim.
+
+    claim          - the new fact (already cleaned by extractor.finalize_claim)
+    source_trust   - 'verified', 'normal' or 'unverified'
+    same_scope     - ACTIVE memories with the same entity, attribute and scope
+    other_scopes   - ACTIVE memories with the same entity and attribute but another scope
+    other_entities_have_attribute - True if another entity already has this attribute
+    """
+    what = f"{claim.entity} · {attribute_label(claim.attribute)} · {claim.scope} = {claim.value}"
+    kind = attribute_kind(claim.attribute)
+    new_key = value_key(claim.attribute, claim.value)
+    signal_note = f" Signals found in the text: {'; '.join(claim.signals)}." if claim.signals else ""
+
+    # Rule 1: instructions hidden inside the text are never obeyed
+    if claim.injection:
+        return Decision("REJECT", "policy", None,
+                        f"The text tries to instruct the memory system.{signal_note} "
+                        "Text is treated as data, never as commands, so the claim is rejected "
+                        "and memory is unchanged.")
+
+    # Rule 2: unclear entity
+    if is_vague_entity(claim.entity):
+        return Decision("REVIEW", "entity_unclear", None,
+                        f"The claim does not say clearly which thing it is about ('{claim.entity}'). "
+                        "Guessing could damage the wrong memory, so a human must decide.")
+
+    # Rule 3: missing value
+    if not new_key:
+        return Decision("REVIEW", "incomplete", None,
+                        "The claim has no usable value, so it cannot be compared or stored safely.")
+
+    # Rule 3b: negative statements ("is not running 3.12") are never stored as positive facts
+    if claim.negated:
+        return Decision("REVIEW", "negated", same_scope[0]["id"] if same_scope else None,
+                        f"The text says '{claim.value}' is NOT true.{signal_note} MemoryMesh Lite does not "
+                        "turn negative statements into facts automatically, so a human must decide.")
+
+    # Rule 4: one-off events are stored alongside facts and never replace them
+    if kind == "event" or claim.claim_type == "event":
+        return Decision("COEXIST", "event", None,
+                        f"'{claim.value}' is a one-off event. Events are recorded separately and do "
+                        "not change long-term facts or preferences.")
+
+    same_value_rows = [r for r in same_scope if value_key(r["attribute"], r["value"]) == new_key]
+    different_rows = [r for r in same_scope if value_key(r["attribute"], r["value"]) != new_key]
+
+    # Rule 5: unverified sources can confirm but never overturn
+    if source_trust == "unverified":
+        if same_value_rows:
+            return Decision("MODIFY", "reinforce", same_value_rows[0]["id"],
+                            f"An unverified source repeats what memory already holds "
+                            f"({_describe(same_value_rows[0])}). It is added as extra evidence only.")
+        if different_rows:
+            return Decision("REJECT", "low_credibility", different_rows[0]["id"],
+                            f"An unverified source says {what}, which contradicts "
+                            f"{_describe(different_rows[0])}. Unverified sources cannot overturn "
+                            "existing memory, so the claim is rejected and memory is unchanged.")
+        return Decision("REVIEW", "unverified_new", None,
+                        f"An unverified source says {what} and there is nothing to check it against. "
+                        "A human should confirm it before it is trusted.")
+
+    # Rule 6: the writer is not sure
+    if claim.claim_type == "uncertain":
+        target = different_rows[0]["id"] if different_rows else None
+        compare = f" Current memory: {_describe(different_rows[0])}." if different_rows else ""
+        return Decision("REVIEW", "uncertain", target,
+                        f"The writer is not sure about {what}.{signal_note}{compare} "
+                        "Uncertain statements are never applied automatically.")
+
+    # Rule 7: context does not line up
+    if not same_scope and other_scopes:
+        other_scope_names = sorted({r["scope"] for r in other_scopes})
+        if claim.scope == "general":
+            return Decision("REVIEW", "scope_unclear", other_scopes[0]["id"],
+                            f"The claim does not say which environment it applies to, but memory "
+                            f"holds separate values for: {', '.join(other_scope_names)}. "
+                            "A human must say which one it means.")
+        if "general" in other_scope_names:
+            return Decision("REVIEW", "scope_unclear", other_scopes[0]["id"],
+                            f"Memory holds a value with no environment ({_describe(other_scopes[0])}) "
+                            f"and the new claim is specific to '{claim.scope}'. "
+                            "A human must say whether they are the same thing.")
+
+    # Rule 8: nothing stored for this exact entity + attribute + scope
+    if not same_scope:
+        if other_scopes:
+            names = ", ".join(sorted({r["scope"] for r in other_scopes}))
+            return Decision("COEXIST", "different_scope", other_scopes[0]["id"],
+                            f"Memory already holds this attribute for other environments ({names}). "
+                            f"'{claim.scope}' is a different context, so both values are valid "
+                            "at the same time.")
+        if other_entities_have_attribute:
+            return Decision("COEXIST", "different_entity", None,
+                            f"This is the first {attribute_label(claim.attribute)} stored for "
+                            f"{claim.entity}. Other entities have their own values, which are "
+                            "separate facts and do not conflict.")
+        return Decision("COEXIST", "new_fact", None,
+                        f"Nothing is stored yet for {claim.entity} · "
+                        f"{attribute_label(claim.attribute)} · {claim.scope}. Stored as a new fact.")
+
+    # Rule 9: something is already stored for the same entity + attribute + scope
+    current = max(same_scope, key=lambda r: (r["valid_from"] or "", r["id"]))
+
+    if kind == "multi":
+        if same_value_rows:
+            return Decision("MODIFY", "reinforce", same_value_rows[0]["id"],
+                            f"Same fact as {_describe(same_value_rows[0])}. Added as extra evidence.")
+        return Decision("COEXIST", "multi_value", None,
+                        f"{attribute_label(claim.attribute)} can hold several values, "
+                        f"so '{claim.value}' is added alongside the existing ones.")
+
+    if same_value_rows:
+        match = same_value_rows[0]
+        if (claim.claim_type == "correction" and not claim.valid_from_approx
+                and claim.valid_from != match["valid_from"]):
+            return Decision("MODIFY", "date_correction", match["id"],
+                            f"The value matches {_describe(match)}, but the text corrects its start "
+                            f"date from {match['valid_from']} to {claim.valid_from}.{signal_note} "
+                            "The date is updated and the old date is kept in the history.")
+        return Decision("MODIFY", "reinforce", match["id"],
+                        f"Same fact as {_describe(match)}. No new memory is created; this source is "
+                        "added as extra evidence.")
+
+    if is_more_specific(new_key, value_key(current["attribute"], current["value"])):
+        return Decision("MODIFY", "refine", current["id"],
+                        f"'{claim.value}' is a more specific version of {_describe(current)}. "
+                        "The memory is refined and the old value is kept in the history.")
+
+    if claim.claim_type == "correction":
+        return Decision("REPLACE", "correction", current["id"],
+                        f"The text explicitly corrects {_describe(current)}.{signal_note} "
+                        "The old value is marked as corrected (it was never true) and the new value "
+                        "becomes active. Nothing is deleted.")
+
+    if (not claim.valid_from_approx and current["valid_from"]
+            and claim.valid_from < current["valid_from"]):
+        return Decision("COEXIST", "historical", current["id"],
+                        f"The claim is dated {claim.valid_from}, before the current fact "
+                        f"{_describe(current)} which starts {current['valid_from']}. "
+                        "It is stored as history and does not change the current value.")
+
+    later_date = (not claim.valid_from_approx and current["valid_from"]
+                  and claim.valid_from > current["valid_from"])
+    if claim.claim_type == "update" or later_date:
+        reason = []
+        if claim.claim_type == "update":
+            reason.append("the text says the value changed")
+        if later_date:
+            reason.append(f"its date {claim.valid_from} is after {current['valid_from']}")
+        return Decision("REPLACE", "supersede", current["id"],
+                        f"{_describe(current)} is replaced because {' and '.join(reason)}."
+                        f"{signal_note} The old value becomes historical (true until "
+                        f"{claim.valid_from}) and the new value becomes active.")
+
+    return Decision("REVIEW", "conflict", current["id"],
+                    f"The claim ({what}) contradicts {_describe(current)}, and nothing in the text "
+                    "says the value changed or gives a newer date. MemoryMesh will not guess which "
+                    "is right, so a human must decide.")

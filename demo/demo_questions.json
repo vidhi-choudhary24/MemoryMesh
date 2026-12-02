@@ -1,0 +1,22 @@
+[
+  {"question": "What Python version does Server A use in production?",
+   "must_contain": ["3.12", "since 2026-05-25", "Config Scanner"], "must_not_contain": ["2.7", "3.13"]},
+  {"question": "What Python version does Server A use?",
+   "must_contain": ["production", "3.12", "staging", "3.10", "waiting for review", "3.11"], "must_not_contain": ["2.7"]},
+  {"question": "What Python version did Server A use in production on 2025-12-01?",
+   "must_contain": ["3.10"], "must_not_contain": ["3.12"]},
+  {"question": "When did Server A's production Python version change?",
+   "must_contain": ["3.10", "2026-05-25", "3.12", "corrected from 2026-06-01"], "must_not_contain": ["2.7"]},
+  {"question": "Did Server A ever use Python 2.7?",
+   "must_contain": ["No", "rejected"], "must_not_contain": ["Yes"]},
+  {"question": "What did MemoryMesh know about Server A's Python version on 2026-06-02?",
+   "must_contain": ["3.10"], "must_not_contain": ["3.12"]},
+  {"question": "What Python version does Server B use?",
+   "must_contain": ["3.12", "Server B"], "must_not_contain": ["Server A"]},
+  {"question": "What is Server A's database host?",
+   "must_contain": ["db-01", "db-02", "waiting for review"], "must_not_contain": []},
+  {"question": "Is Alice vegetarian?",
+   "must_contain": ["vegetarian"], "must_not_contain": ["chicken"]},
+  {"question": "What is waiting for review?",
+   "must_contain": ["3.11", "db-02"], "must_not_contain": ["2.7"]}
+]
