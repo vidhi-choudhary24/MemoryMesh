@@ -10,7 +10,8 @@ import streamlit as st
 
 from memorymesh import config, db, demo, llm
 from memorymesh.graph import build_graph, to_dot
-from memorymesh.memory import REVIEW_CHOICES, ingest, open_reviews, resolve_review, review_context
+from memorymesh.memory import (REVIEW_CHOICES, UnsafeReviewAction, ingest, open_reviews, resolve_review,
+                               review_context)
 from memorymesh.normalize import attribute_label
 from memorymesh.retrieval import ask
 
@@ -38,7 +39,8 @@ def memories_frame(rows) -> pd.DataFrame:
     return pd.DataFrame([{
         "ID": f"M{r['id']}", "Status": f"{STATUS_ICONS.get(r['status'], '')} {r['status']}",
         "Entity": r["entity_name"], "Attribute": attribute_label(r["attribute"]), "Scope": r["scope"],
-        "Value": r["value"], "Valid from": (r["valid_from"] or "") + (" ~" if r["valid_from_approx"] else ""),
+        "Value": r["value"],
+        "Valid from": (r["valid_from"] + (" ~" if r["valid_from_approx"] else "")) if r["valid_from"] else "unknown",
         "Valid to": r["valid_to"] or "", "Source": r["source_name"], "Sources": r["evidence_count"],
         "Recorded": (r["recorded_at"] or "")[:10],
     } for r in rows])
@@ -183,7 +185,7 @@ elif page == "Memory Explorer":
         m = db.get_memory(conn, int(chosen[1:]))
         st.subheader(f"{chosen}: {m['entity_name']} · {attribute_label(m['attribute'])} · {m['scope']} = {m['value']}")
         st.markdown(f"**Status:** {STATUS_ICONS.get(m['status'])} {m['status']}  ·  **Valid:** "
-                    f"{m['valid_from']} → {m['valid_to'] or 'now'}  ·  **Learned:** {m['recorded_at']}")
+                    f"{m['valid_from'] or 'unknown'} → {m['valid_to'] or 'now'}  ·  **Learned:** {m['recorded_at']}")
         st.markdown(f"**Original text:** > {m['observation_text']}")
         st.markdown("**Supported by:** " + ", ".join(db.memory_sources(conn, m["id"])))
         st.markdown("**Decisions about this memory**")
@@ -222,9 +224,13 @@ elif page == "Conflict Centre":
                               key=f"choice_{item['id']}")
             note = st.text_input("Note (optional)", key=f"note_{item['id']}")
             if st.button("Save decision", key=f"save_{item['id']}", type="primary"):
-                result = resolve_review(conn, item["id"], choice, note)
-                st.success(f"{result.decision}: {result.explanation}")
-                st.rerun()
+                try:
+                    result = resolve_review(conn, item["id"], choice, note)
+                except UnsafeReviewAction as exc:
+                    st.warning(str(exc), icon="⚠️")
+                else:
+                    st.success(f"{result.decision}: {result.explanation}")
+                    st.rerun()
 
 
 # ---------------- E. Memory Timeline ----------------
@@ -247,8 +253,10 @@ elif page == "Memory Timeline":
             for r in [x for x in rows if x["scope"] == scope]:
                 why = conn.execute("SELECT * FROM decisions WHERE memory_id = ? ORDER BY id", (r["id"],)).fetchall()
                 with st.container(border=True):
-                    st.markdown(f"{STATUS_ICONS.get(r['status'])} **{r['value']}**  ·  valid **{r['valid_from']}"
-                                f"{' (approx.)' if r['valid_from_approx'] else ''} → {r['valid_to'] or 'now'}**"
+                    start = (r["valid_from"] + (" (approx.)" if r["valid_from_approx"] else "")
+                             if r["valid_from"] else "unknown")
+                    st.markdown(f"{STATUS_ICONS.get(r['status'])} **{r['value']}**  ·  valid **{start}"
+                                f" → {r['valid_to'] or 'now'}**"
                                 f"  ·  M{r['id']} · {r['status']} · from {r['source_name']}")
                     for d in why:
                         st.caption(f"{d['decision']}/{d['sub_type']} ({d['decided_by']}): {d['explanation']}")

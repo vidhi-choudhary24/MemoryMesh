@@ -14,7 +14,8 @@ import re
 from . import config, signals
 from .llm import LLMError, call_gemini
 from .models import CLAIM_TYPES, Claim
-from .normalize import ATTRIBUTES, is_vague_entity, normalize_attribute, normalize_scope
+from .normalize import (ATTRIBUTES, DATE_VALUED, is_vague_entity, normalize_attribute, normalize_scope,
+                        value_key)
 
 EXTRACTION_PROMPT = """You extract facts for a long-term memory system.
 
@@ -144,6 +145,10 @@ def finalize_claim(raw: dict, text: str, observed_date: str) -> Claim:
     text_dates = signals.parse_dates(text, observed_date)
     proposed = raw.get("valid_from")
     proposed = str(proposed)[:10] if proposed not in (None, "", "null") else None
+    if proposed and attribute in DATE_VALUED and proposed == value_key(attribute, value):
+        # e.g. "the deadline is 2026-12-10": that date is the value, not when the fact became true
+        found_signals.append(f"{proposed} is the value itself, not the date the fact became true")
+        proposed = None
     if proposed and proposed in text_dates:
         valid_from, approx = proposed, False
     elif not proposed and text_dates and raw.get("claim_type") == "event":

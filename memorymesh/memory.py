@@ -12,7 +12,7 @@ from . import db
 from .engine import decide
 from .extractor import extract
 from .models import Claim, Decision
-from .normalize import entity_key
+from .normalize import attribute_kind, entity_key
 
 
 @dataclass
@@ -72,11 +72,17 @@ def apply_decision(conn, decision: Decision, claim: Claim, entity_id: int, obser
     at = observation["observed_at"]
     target = db.get_memory(conn, decision.target_id) if decision.target_id else None
     memory_id = None
+    start_unknown = False
     kind = decision.decision, decision.sub_type
 
-    if decision.decision == "COEXIST" and decision.sub_type == "historical":
+    if kind == ("COEXIST", "historical"):
         memory_id = _insert_memory(conn, entity_id, claim, "historical", observation, source,
-                                   valid_to=target["valid_from"])
+                                   valid_to=decision.valid_to or target["valid_from"])
+    elif kind == ("COEXIST", "historical_split"):
+        # The past period of the target now ends where the new value starts
+        memory_id = _insert_memory(conn, entity_id, claim, "historical", observation, source,
+                                   valid_to=decision.valid_to)
+        conn.execute("UPDATE memories SET valid_to = ? WHERE id = ?", (claim.valid_from, target["id"]))
     elif decision.decision == "COEXIST":
         memory_id = _insert_memory(conn, entity_id, claim, "active", observation, source)
     elif kind == ("MODIFY", "reinforce"):
@@ -105,6 +111,12 @@ def apply_decision(conn, decision: Decision, claim: Claim, entity_id: int, obser
         memory_id = _insert_memory(conn, entity_id, claim, "active", observation, source)
         conn.execute("UPDATE memories SET status = 'historical', valid_to = ?, superseded_at = ? WHERE id = ?",
                      (claim.valid_from, at, target["id"]))
+        # An estimated start after the written change date was wrong: the real start is unknown.
+        # Keeping it would give a period that ends before it starts; no date is invented instead.
+        start_unknown = bool(target["valid_from_approx"] and target["valid_from"] and claim.valid_from
+                             and claim.valid_from < target["valid_from"])
+        if start_unknown:
+            conn.execute("UPDATE memories SET valid_from = NULL WHERE id = ?", (target["id"],))
     elif kind == ("REPLACE", "correction"):
         start = target["valid_from"] if claim.valid_from_approx else claim.valid_from
         new_claim = Claim(**{**claim.__dict__, "valid_from": start,
@@ -136,6 +148,12 @@ def apply_decision(conn, decision: Decision, claim: Claim, entity_id: int, obser
             change = {"supersede": "superseded", "correction": "corrected", "refine": "refined"}[decision.sub_type]
             _history(conn, target["id"], decision_id, change, "status", "active",
                      "corrected" if decision.sub_type == "correction" else "historical", at)
+        if kind == ("REPLACE", "supersede") and start_unknown:
+            _history(conn, target["id"], decision_id, "start_unknown", "valid_from",
+                     target["valid_from"], None, at)
+        if kind == ("COEXIST", "historical_split"):
+            _history(conn, target["id"], decision_id, "split", "valid_to",
+                     target["valid_to"], claim.valid_from, at)
 
     return ClaimOutcome(claim, decision, memory_id, decision_id)
 
@@ -175,7 +193,10 @@ def ingest(conn, text: str, source_name: str = "Me", trust_level: str = "normal"
             others = conn.execute(
                 "SELECT 1 FROM memories WHERE attribute = ? AND entity_id != ? AND status = 'active' LIMIT 1",
                 (claim.attribute, entity["id"])).fetchone() is not None
-            decision = decide(claim, source["trust_level"], same_scope, other_scopes, others)
+            history = conn.execute(
+                db.MEMORY_SELECT + " WHERE m.entity_id = ? AND m.attribute = ? AND m.scope = ? "
+                "AND m.status = 'historical'", (entity["id"], claim.attribute, claim.scope)).fetchall()
+            decision = decide(claim, source["trust_level"], same_scope, other_scopes, others, history)
             report.outcomes.append(apply_decision(conn, decision, claim, entity["id"], observation, source))
     return report
 
@@ -203,14 +224,68 @@ def review_context(conn, memory_id: int):
     return decision, related
 
 
+class UnsafeReviewAction(ValueError):
+    """The chosen review action would break the timeline. Nothing was changed."""
+
+
+def _check_review_is_safe(conn, pending, related, choice: str) -> None:
+    """Refuse accept_new / keep_both if the result would have a period that ends before it
+    starts, overlap a past period, or (accept_new) leave two current values in one scope.
+
+    Only reads the database. Raises UnsafeReviewAction with a reason the reviewer can act on.
+    """
+    if choice not in ("accept_new", "keep_both"):
+        return
+    label = "Accept new" if choice == "accept_new" else "Keep both"
+    start = pending["valid_from"]
+    what = f"M{pending['id']} ({pending['value']}, from {start})"
+    advice = " Nothing was changed. Choose 'Keep existing', or add the information again with the correct dates."
+    replaced = related if choice == "accept_new" else None
+
+    # 1. The value being replaced would end before it started
+    if replaced is not None and start and replaced["valid_from"] and start < replaced["valid_from"]:
+        raise UnsafeReviewAction(
+            f"{label} is not safe: M{replaced['id']} ({replaced['value']}) started {replaced['valid_from']}, so it "
+            f"cannot end on {start}, when {what} would start.{advice}")
+
+    # 2. The new current value would start inside a past period of the same entity and scope
+    past = conn.execute(
+        db.MEMORY_SELECT + " WHERE m.entity_id = ? AND m.attribute = ? AND m.scope = ? AND m.status = 'historical'"
+        " AND m.valid_to IS NOT NULL AND m.valid_to > ? ORDER BY m.valid_to",
+        (pending["entity_id"], pending["attribute"], pending["scope"], start)).fetchall()
+    if past:
+        p = past[0]
+        raise UnsafeReviewAction(
+            f"{label} is not safe: {what} would overlap the past period of M{p['id']} ({p['value']}, "
+            f"valid {p['valid_from'] or 'unknown start'} to {p['valid_to']}).{advice}")
+
+    # 3. Accept new replaces the current value: no other current value may remain in this scope
+    if choice == "accept_new" and attribute_kind(pending["attribute"]) != "multi":
+        others = [r for r in conn.execute(
+            db.MEMORY_SELECT + " WHERE m.entity_id = ? AND m.attribute = ? AND m.scope = ? AND m.status = 'active'",
+            (pending["entity_id"], pending["attribute"], pending["scope"])).fetchall()
+            if replaced is None or r["id"] != replaced["id"]]
+        if others:
+            o = others[0]
+            raise UnsafeReviewAction(
+                f"{label} is not safe: M{o['id']} ({o['value']}) is the current value for this scope and would "
+                f"not be replaced, so there would be two current values.{advice}")
+
+
 def resolve_review(conn, memory_id: int, choice: str, note: str = "") -> Decision:
-    """Apply a human decision to a pending memory."""
+    """Apply a human decision to a pending memory.
+
+    Raises UnsafeReviewAction (before anything is written) if the choice would break the timeline.
+    """
     pending = db.get_memory(conn, memory_id)
     if pending is None or pending["status"] != "pending_review":
         raise ValueError("This item is not waiting for review.")
+    if choice not in REVIEW_CHOICES:
+        raise ValueError(f"Unknown choice: {choice}")
     _, related = review_context(conn, memory_id)
     if related is not None and related["status"] != "active":
         related = None
+    _check_review_is_safe(conn, pending, related, choice)
     at = db.now_iso()
     note = f" Reviewer note: {note}" if note.strip() else ""
 

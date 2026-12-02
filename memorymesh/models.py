@@ -29,3 +29,4 @@ class Decision:
     sub_type: str                 # e.g. supersede, reinforce, different_scope
     target_id: Optional[int]      # the existing memory this decision acts on (if any)
     explanation: str              # plain-English reason shown in the app
+    valid_to: Optional[str] = None  # end date the engine worked out for a backdated (historical) claim

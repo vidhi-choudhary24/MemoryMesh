@@ -99,9 +99,9 @@ def _since(row) -> str:
 
 
 def _period(row) -> str:
-    start = row["valid_from"] or "?"
+    start = row["valid_from"] or "unknown start"
     end = row["valid_to"] or "now"
-    approx = " (start approx.)" if row["valid_from_approx"] else ""
+    approx = " (start approx.)" if row["valid_from_approx"] and row["valid_from"] else ""
     return f"{start} → {end}{approx}"
 
 
@@ -137,10 +137,13 @@ def build_answer(conn, q: Query) -> Answer:
         return Answer(text, list(rows) + list(pending), q)
 
     if q.intent == "as_of":
+        # A historical row with no end date was replaced by a more specific value for the same
+        # period (MODIFY/refine), so only the refined value counts. Rows whose start is unknown
+        # are left out: MemoryMesh cannot say they were true on a given date.
         rows = conn.execute(
             db.MEMORY_SELECT + where +
-            " AND m.status IN ('active', 'historical') AND m.valid_from <= ?"
-            " AND (m.valid_to IS NULL OR m.valid_to > ?) ORDER BY m.scope",
+            " AND (m.status = 'active' OR (m.status = 'historical' AND m.valid_to IS NOT NULL))"
+            " AND m.valid_from <= ? AND (m.valid_to IS NULL OR m.valid_to > ?) ORDER BY m.scope",
             params + [q.date, q.date]).fetchall()
         if not rows:
             return Answer(f"I have no memory of what was true on {q.date}.", [], q)

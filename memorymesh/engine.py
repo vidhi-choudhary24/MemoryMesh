@@ -28,13 +28,24 @@ The rules are checked IN ORDER. The first rule that matches decides.
         same value                                   -> MODIFY  (reinforce)
         more specific value (3.12 -> 3.12.4)         -> MODIFY  (refine)
         explicit correction                          -> REPLACE (correction)
-        explicit date earlier than current fact      -> COEXIST (historical)
+        claim dated earlier than the current fact:
+          no date written in the text                -> REVIEW  (conflict)   order unknown
+          change word, current start only estimated  -> REPLACE (supersede)  see "Dates" below
+          fits in a gap in the history               -> COEXIST (historical) ends where the next period starts
+          same value as the history at that date     -> MODIFY  (reinforce)
+          change word inside a past period           -> COEXIST (historical_split)
+          different value inside a past period       -> REVIEW  (conflict)
         change word or explicit later date           -> REPLACE (supersede)
         different value, no sign of change           -> REVIEW  (conflict)
 
 Safeguard built into rule 9: a different value from the AI is NEVER enough on
 its own to replace a memory. REPLACE needs a change word or an explicit date
 found in the original text by signals.py, or an explicit correction.
+
+Dates: a fact with no date written in the text gets the day it was received as an
+ESTIMATED start (valid_from_approx = 1). It only means "known to be true by then",
+so the real start is on or before it. An estimate never decides that something came
+first. The history never has two overlapping periods for the same entity and scope.
 """
 from .models import Claim, Decision
 from .normalize import attribute_kind, attribute_label, is_more_specific, is_vague_entity, value_key
@@ -46,8 +57,46 @@ def _describe(row) -> str:
             f"{row['scope']} = {row['value']}, from {row['source_name']})")
 
 
+def _backdated(claim: Claim, new_key: str, current, history: list, what: str, signal_note: str) -> Decision:
+    """A claim with a written date that is before the current fact: fit it into the history.
+
+    history holds the HISTORICAL memories for the same entity, attribute and scope that
+    have an end date. The result never overlaps an existing period.
+    """
+    day = claim.valid_from
+    covering = [r for r in history
+                if (r["valid_from"] is None or r["valid_from"] <= day) and day < r["valid_to"]]
+    if covering:
+        past = max(covering, key=lambda r: (r["valid_from"] or "", r["id"]))
+        if value_key(past["attribute"], past["value"]) == new_key:
+            return Decision("MODIFY", "reinforce", past["id"],
+                            f"On {day} memory already holds the same value: {_describe(past)}, valid "
+                            f"{past['valid_from'] or 'from an unknown date'} to {past['valid_to']}. "
+                            "This source is added as extra evidence for that period.")
+        if claim.claim_type == "update" and past["valid_from"] is not None and past["valid_from"] < day:
+            return Decision("COEXIST", "historical_split", past["id"],
+                            f"The text says the value changed to '{claim.value}' on {day}, which falls inside "
+                            f"the past period of {_describe(past)} ({past['valid_from']} to {past['valid_to']})."
+                            f"{signal_note} That period now ends on {day}, and '{claim.value}' is stored as "
+                            f"history from {day} to {past['valid_to']}. The current value does not change.",
+                            valid_to=past["valid_to"])
+        return Decision("REVIEW", "conflict", past["id"],
+                        f"The claim ({what}, dated {day}) contradicts the history: {_describe(past)} was "
+                        f"valid from {past['valid_from'] or 'an unknown date'} to {past['valid_to']}, and "
+                        "nothing in the text says the value changed. A human must decide.")
+
+    later = [r for r in list(history) + [current] if r["valid_from"] and r["valid_from"] > day]
+    following = min(later, key=lambda r: (r["valid_from"], r["id"]))
+    estimated = " (an estimated date)" if following["valid_from_approx"] else ""
+    return Decision("COEXIST", "historical", following["id"],
+                    f"The claim is dated {day}, before {_describe(following)} which starts "
+                    f"{following['valid_from']}{estimated}. It is stored as history, valid until "
+                    f"{following['valid_from']} at the latest, and does not change the current value.",
+                    valid_to=following["valid_from"])
+
+
 def decide(claim: Claim, source_trust: str, same_scope: list, other_scopes: list,
-           other_entities_have_attribute: bool = False) -> Decision:
+           other_entities_have_attribute: bool = False, history: list = ()) -> Decision:
     """Decide what to do with a new claim.
 
     claim          - the new fact (already cleaned by extractor.finalize_claim)
@@ -55,6 +104,7 @@ def decide(claim: Claim, source_trust: str, same_scope: list, other_scopes: list
     same_scope     - ACTIVE memories with the same entity, attribute and scope
     other_scopes   - ACTIVE memories with the same entity and attribute but another scope
     other_entities_have_attribute - True if another entity already has this attribute
+    history        - HISTORICAL memories with the same entity, attribute and scope
     """
     what = f"{claim.entity} · {attribute_label(claim.attribute)} · {claim.scope} = {claim.value}"
     kind = attribute_kind(claim.attribute)
@@ -182,14 +232,36 @@ def decide(claim: Claim, source_trust: str, same_scope: list, other_scopes: list
                         "The old value is marked as corrected (it was never true) and the new value "
                         "becomes active. Nothing is deleted.")
 
-    if (not claim.valid_from_approx and current["valid_from"]
-            and claim.valid_from < current["valid_from"]):
-        return Decision("COEXIST", "historical", current["id"],
-                        f"The claim is dated {claim.valid_from}, before the current fact "
-                        f"{_describe(current)} which starts {current['valid_from']}. "
-                        "It is stored as history and does not change the current value.")
+    # Claims dated before the current fact. Estimated dates never decide the order.
+    # A claim with no date at all (only possible when decide() is called directly) skips
+    # every date comparison.
+    if claim.valid_from and current["valid_from"] and claim.valid_from < current["valid_from"]:
+        if claim.valid_from_approx:
+            return Decision("REVIEW", "conflict", current["id"],
+                            f"The claim ({what}) has no date in the text, and it was received on "
+                            f"{claim.valid_from}, before {_describe(current)} starts on "
+                            f"{current['valid_from']}. MemoryMesh cannot tell which came first, so a "
+                            "human must decide.")
+        # Periods that need an end date; rows replaced by a more specific value have none
+        past = [r for r in history if r["valid_to"]]
+        if claim.claim_type == "update" and current["valid_from_approx"]:
+            blocking = [r for r in past if r["valid_to"] > claim.valid_from]
+            if blocking:
+                return Decision("REVIEW", "conflict", current["id"],
+                                f"The text says the value changed to '{claim.value}' on {claim.valid_from}, "
+                                f"but the history says {_describe(blocking[0])} was valid until "
+                                f"{blocking[0]['valid_to']}. A human must decide.")
+            return Decision("REPLACE", "supersede", current["id"],
+                            f"{_describe(current)} is replaced because the text says the value changed on "
+                            f"{claim.valid_from}.{signal_note} The current value only had an estimated start "
+                            f"({current['valid_from']}, the day it was received), so the written date "
+                            f"wins. The old value becomes historical, true until {claim.valid_from}; its "
+                            "start is now unknown, and the new value becomes active.")
+        return _backdated(claim, new_key, current, past, what, signal_note)
 
-    later_date = (not claim.valid_from_approx and current["valid_from"]
+    # A written date after the current start is truly later, even if that start is only
+    # an estimate: an estimated start is the day the value was KNOWN, so it began on or before it.
+    later_date = (not claim.valid_from_approx and claim.valid_from and current["valid_from"]
                   and claim.valid_from > current["valid_from"])
     if claim.claim_type == "update" or later_date:
         reason = []
