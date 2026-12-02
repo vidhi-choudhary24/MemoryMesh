@@ -4,19 +4,45 @@ Usage (from the project folder):
     python scripts/run_demo.py            # uses the saved claims (no AI needed)
     python scripts/run_demo.py --live     # sends each sentence through the AI extractor
     python scripts/run_demo.py --rules    # sends each sentence through the rule-based extractor
+    python scripts/run_demo.py --yes      # skip the confirmation question
+
+The demo runs in its own database (data/memorymesh_demo.db). Your real memories
+in data/memorymesh.db are never opened or changed.
 """
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from memorymesh import db, demo  # noqa: E402
+from memorymesh import config, demo  # noqa: E402
+
+
+def confirmed() -> bool:
+    """Ask before wiping the demo database, unless --yes was given."""
+    if "--yes" in sys.argv:
+        return True
+    print(f"This wipes and rebuilds the DEMO database: {config.DEMO_DB_PATH}")
+    print(f"Your real database is not touched: {config.DB_PATH}")
+    if not sys.stdin.isatty():
+        print("No terminal to ask in. Run again with --yes to confirm.")
+        return False
+    return input("Continue? [y/N] ").strip().lower() in ("y", "yes")
 
 
 def main():
     live = "--live" in sys.argv
     rules = "--rules" in sys.argv
-    conn = db.connect()
+    if not confirmed():
+        print("Cancelled. Nothing was changed.")
+        return
+    conn = demo.connect_demo()   # the only database this script ever opens
+    try:
+        run(conn, live, rules)
+    finally:
+        conn.close()
+
+
+def run(conn, live: bool, rules: bool):
     mode = "rules" if rules else ("llm" if live else None)
     results = demo.replay(conn, use_saved_claims=not (live or rules), mode=mode)
 

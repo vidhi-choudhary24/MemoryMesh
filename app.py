@@ -20,12 +20,12 @@ DECISION_COLOURS = {"REPLACE": "blue", "MODIFY": "violet", "COEXIST": "green", "
 STATUS_ICONS = {"active": "🟢", "historical": "⚪", "corrected": "⚪", "pending_review": "🟠", "rejected": "🔴"}
 
 
+STORES = {"My memory": config.DB_PATH, "Demo sandbox": config.DEMO_DB_PATH}
+
+
 @st.cache_resource
-def get_conn():
-    return db.connect()
-
-
-conn = get_conn()
+def get_conn(path: str):
+    return db.connect(path)
 
 
 def badge(decision: str, sub_type: str = "") -> str:
@@ -48,6 +48,12 @@ def memories_frame(rows) -> pd.DataFrame:
 with st.sidebar:
     st.title("🧠 MemoryMesh")
     st.caption("Conflict-aware long-term memory")
+    store = st.radio("Database", list(STORES), horizontal=True, key="store",
+                     help="The demo runs in its own sandbox database, separate from your memories.")
+    using_demo = store == "Demo sandbox"
+    conn = get_conn(str(STORES[store]))
+    if using_demo:
+        st.info("You are viewing the **demo sandbox**, not your own memories.", icon="🧪")
     page = st.radio("Go to", ["Dashboard", "Add Memory", "Memory Explorer", "Conflict Centre",
                               "Memory Timeline", "Memory Graph", "Ask MemoryMesh"])
     st.divider()
@@ -55,14 +61,19 @@ with st.sidebar:
         st.success(f"AI connected · {config.GEMINI_MODEL}", icon="✅")
     else:
         st.warning("No API key: the simple rule-based extractor will be used.", icon="⚠️")
-    st.caption(f"Extraction mode: **{config.EXTRACTION_MODE}** · Database: `{config.DB_PATH.name}`")
+    st.caption(f"Extraction mode: **{config.EXTRACTION_MODE}** · Database: `{STORES[store].name}`")
     st.divider()
     st.subheader("Demo")
-    if st.button("▶ Load demo scenario", width="stretch",
-                 help="Wipes memory and replays the 13 scripted demo events (no AI needed)."):
-        demo.replay(conn)
-        st.success("Demo loaded: 13 events replayed.")
-    confirm = st.checkbox("I want to delete all memories")
+    if not using_demo:
+        st.caption("The demo runs in a separate **Demo sandbox** database. Switch to it above to load "
+                   "the demo; your own memories are never touched.")
+    else:
+        confirm_demo = st.checkbox("I want to wipe the demo sandbox and replay the demo")
+        if st.button("▶ Load demo scenario", width="stretch", disabled=not confirm_demo,
+                     help="Wipes the demo sandbox only and replays the 13 scripted demo events (no AI needed)."):
+            demo.replay(conn)
+            st.success("Demo loaded into the sandbox: 13 events replayed.")
+    confirm = st.checkbox(f"I want to delete all memories in {store.lower()}")
     if st.button("🗑 Reset memory", width="stretch", disabled=not confirm):
         db.reset(conn)
         st.success("Memory cleared.")
@@ -81,7 +92,8 @@ if page == "Dashboard":
     cols[4].metric("Rejected", counts.get("rejected", 0))
 
     if total == 0:
-        st.info("Memory is empty. Add a memory, or click **Load demo scenario** in the sidebar.")
+        st.info("Memory is empty. Add a memory, or switch to the **Demo sandbox** in the sidebar and "
+                "load the demo scenario.")
     else:
         left, right = st.columns([2, 1])
         with right:

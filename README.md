@@ -24,7 +24,7 @@ pip install -r requirements.txt
 Copy-Item .env.example .env
 notepad .env        # paste your Gemini key from https://aistudio.google.com/apikey
 python scripts\check_setup.py   # checks packages, database and settings
-python -m pytest     # expect: 33 passed
+python -m pytest     # expect: 47 passed
 streamlit run app.py # opens http://localhost:8501
 ```
 
@@ -36,15 +36,21 @@ which understands the demo sentences.
 
 ## Demo
 
-In the app, click **Load demo scenario** in the sidebar. It replays 13 scripted events that show all five
-decisions. Then open **Ask MemoryMesh** and try the example questions.
+The demo runs in its own **demo sandbox** database (`data\memorymesh_demo.db`), separate from your
+memories in `data\memorymesh.db`. Demo replays wipe the sandbox only; they refuse to run against any
+other database.
 
-From the terminal:
+In the app, choose **Demo sandbox** at the top of the sidebar, tick the confirmation box and click
+**Load demo scenario**. It replays 13 scripted events that show all five decisions. Then open
+**Ask MemoryMesh** and try the example questions. Switch back to **My memory** to see your own data.
+
+From the terminal (asks for confirmation before wiping the sandbox; add `--yes` to skip the question):
 
 ```powershell
 python scripts\run_demo.py          # saved claims, no AI needed: 13/13 decisions, 10/10 questions
 python scripts\run_demo.py --rules  # from raw text, rule-based extractor
 python scripts\run_demo.py --live   # from raw text, through Gemini (needs the key)
+python scripts\run_demo.py --yes    # no confirmation question (for scripts)
 python scripts\evaluate.py          # 24 hand-written test cases -> docs\evaluation_results_rules.md
 python scripts\evaluate.py --llm    # same cases through Gemini -> docs\evaluation_results_llm.md
 ```

@@ -19,8 +19,19 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 # Model name. Change it in .env if Google renames or retires it.
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
 
-# Where the SQLite database file is stored
-DB_PATH = Path(os.getenv("MEMORYMESH_DB", str(ROOT / "data" / "memorymesh.db")))
+
+def resolve_db_path(value: str) -> Path:
+    """A relative path is taken from the project folder, not from wherever the command was run."""
+    path = Path(value)
+    return path if str(path) == ":memory:" or path.is_absolute() else ROOT / path
+
+
+# Where the SQLite database file with YOUR memories is stored
+DB_PATH = resolve_db_path(os.getenv("MEMORYMESH_DB", "data/memorymesh.db"))
+
+# A separate database for the scripted demo. Demo replays wipe this file only,
+# never the one above.
+DEMO_DB_PATH = resolve_db_path(os.getenv("MEMORYMESH_DEMO_DB", "data/memorymesh_demo.db"))
 
 # How facts are pulled out of text:
 #   auto  = try the AI first, fall back to simple rules if the AI is unavailable

@@ -1,11 +1,49 @@
-"""Load and replay the scripted demo, so it gives the same result every time."""
+"""Load and replay the scripted demo, so it gives the same result every time.
+
+The demo always runs in its own database (config.DEMO_DB_PATH) or in memory.
+replay() refuses to wipe any other database, so it can never erase your real memories.
+"""
 import json
+from pathlib import Path
 
 from . import config, db
 from .memory import ingest
 from .retrieval import ask
 
 DEMO_DIR = config.ROOT / "demo"
+
+
+class UnsafeDemoTarget(Exception):
+    """Raised when a demo replay is pointed at a database that is not the demo database."""
+
+
+def connect_demo():
+    """Open (or create) the separate demo database."""
+    return db.connect(config.DEMO_DB_PATH)
+
+
+def database_file(conn) -> str:
+    """The file behind a connection, or '' for an in-memory database."""
+    for row in conn.execute("PRAGMA database_list"):
+        if row["name"] == "main":
+            return row["file"] or ""
+    return ""
+
+
+def _same_file(a, b) -> bool:
+    return str(b) != ":memory:" and Path(a).resolve() == Path(b).resolve()
+
+
+def check_safe_target(conn) -> None:
+    """Allow only an in-memory database or the demo database file."""
+    path = database_file(conn)
+    if not path:
+        return
+    if _same_file(path, config.DB_PATH):
+        raise UnsafeDemoTarget(f"Refusing to replay the demo into your real database ({path}).")
+    if not _same_file(path, config.DEMO_DB_PATH):
+        raise UnsafeDemoTarget(f"Refusing to replay the demo into {path}: it is not the demo database "
+                               f"({config.DEMO_DB_PATH}).")
 
 
 def load_events() -> list:
@@ -28,7 +66,11 @@ def run_event(conn, event: dict, use_saved_claims: bool = True, mode: str = None
 
 
 def replay(conn, use_saved_claims: bool = True, mode: str = None) -> list:
-    """Wipe memory and replay every demo event. Returns (event, report) pairs."""
+    """Wipe the DEMO database and replay every demo event. Returns (event, report) pairs.
+
+    Raises UnsafeDemoTarget (before anything is deleted) if conn is not the demo database.
+    """
+    check_safe_target(conn)
     db.reset(conn)
     return [(event, run_event(conn, event, use_saved_claims, mode)) for event in load_events()]
 
