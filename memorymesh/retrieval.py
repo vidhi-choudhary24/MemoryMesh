@@ -14,7 +14,7 @@ from typing import Optional
 
 from . import db, signals
 from .llm import LLMError, call_gemini
-from .normalize import ATTRIBUTES, attribute_label, normalize_scope, value_key
+from .normalize import ATTRIBUTES, attribute_label, entity_key, is_vague_entity, normalize_scope, value_key
 
 INTENTS = ("current", "as_of", "history", "known_at", "ever", "review")
 
@@ -28,6 +28,7 @@ class Query:
     date: Optional[str] = None
     value: Optional[str] = None                           # the ONE value asked about, if exactly one was found
     value_candidates: list = field(default_factory=list)  # every value-like word found in the question
+    unknown_entities: list = field(default_factory=list)  # entities the question names that memory does not know
     intent: str = "current"
 
 
@@ -39,16 +40,84 @@ class Answer:
     polished: bool = False
 
 
-def _value_candidates(lowered: str, entity: Optional[str]) -> list:
+def _name_pattern(name: str) -> str:
+    """'Server A' also matches 'server-a', 'Server_A' and 'server  a' (the same rule as entity_key)."""
+    words = entity_key(name).split()
+    return r"(?<!\w)" + r"[\s_\-]+".join(re.escape(w) for w in words) + r"(?!\w)"
+
+
+# Entity types that are followed by a name: 'Server Z', 'service 9', 'Project Apollo'.
+# 'host' is left out on purpose: 'database host db-01' names a value, not an entity.
+_TYPED_NAME = re.compile(r"\b(server|service|project|machine|app)\s+([a-z0-9]\w*)", re.I)
+_OPENING_NAME = re.compile(r"\s*(?i:is|are|does|did|has|had|was|were|will|can|could|should)\s+([A-Z][a-z]+)\b")
+_POSSESSIVE_NAME = re.compile(r"(?<!\w)([A-Z][a-z]+)['’]s\b")
+# A second name in a list: 'Is Alice or Bob vegetarian?', 'Alice, Bob and Carol'
+_LISTED_NAME = re.compile(r"(?:\b(?i:and|or|nor)\b|,)\s+([A-Z][a-z]+)\b")
+# Capitalised words that are never taken as the name of an unknown entity
+_NOT_NAMES = (
+    {"python", "memorymesh", "gemini", "ubuntu", "windows", "linux", "macos", "debian", "centos", "redhat",
+     "january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
+     "november", "december", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+     "production", "prod", "staging", "stage", "development", "dev", "testing", "test", "qa",
+     "server", "service", "project", "machine", "app", "host", "system", "database", "memory",
+     "anyone", "anybody", "anything", "someone", "somebody", "something", "everyone", "everything",
+     "there", "this", "that", "these", "those", "it", "the", "a", "an", "any", "our", "my", "your", "their",
+     "we", "you", "they", "he", "she", "i", "what", "which", "who", "when", "where", "how", "why"}
+    | {word for info in ATTRIBUTES.values() for keyword in info["keywords"] for word in keyword.split()})
+
+
+def _find_entities(conn, question: str):
+    """(known entity, unknown names). The known entity is the first stored name in the question
+    (longest names first, as before), matched without regard to case, hyphens or underscores; vague
+    placeholders such as 'it' are never matched. Every stored name is then removed from the
+    question, and what is left is searched, conservatively, for names memory does not know: a typed
+    name ('Server Z'), a capitalised name opening the question ('Is Bob…'), a possessive ("Bob's")
+    or a name listed after 'and' / 'or' / a comma ('Alice or Bob')."""
+    rest = re.sub(r"[\s_\-]+", " ", question)
+    known = None
+    for name in sorted(db.entity_names(conn), key=len, reverse=True):
+        if is_vague_entity(name) or not entity_key(name):
+            continue
+        pattern = _name_pattern(name)
+        if re.search(pattern, rest, re.I):
+            known = known or name
+            rest = re.sub(pattern, " ", rest, flags=re.I)
+
+    unknown = []
+
+    def add(name):
+        if name not in unknown:
+            unknown.append(name)
+
+    def typed(match):
+        kind, ident = match.group(1), match.group(2)
+        # A one-character or numbered identifier is always a name ('Server A', 'Service 9');
+        # a capitalised word is one only if it is not an ordinary term ('the server Ubuntu').
+        if (len(ident) == 1 or re.search(r"\d", ident)
+                or (ident[0].isupper() and ident.lower() not in _NOT_NAMES)):
+            add(f"{kind.capitalize()} {ident.upper() if len(ident) == 1 else ident}")
+            return " "
+        return match.group(0)
+
+    rest = _TYPED_NAME.sub(typed, rest)
+    opening = _OPENING_NAME.match(rest)
+    for match in (([opening] if opening else []) + list(_POSSESSIVE_NAME.finditer(rest))
+                  + list(_LISTED_NAME.finditer(rest))):
+        if match.group(1).lower() not in _NOT_NAMES:
+            add(match.group(1))
+    return known, unknown
+
+
+def _value_candidates(lowered: str, names) -> list:
     """Value-like words in a question: 3.12, db-99, 10.0.0.5, db01.prod.example.com.
 
     A candidate contains a digit and is not only digits (so years, days and other plain numbers are
-    skipped). The entity name, written dates and ordinals ('1st') are never candidates; attribute
-    and environment words contain no digits, so they never are either.
+    skipped). Entity names (known or unknown), written dates and ordinals ('1st') are never
+    candidates; attribute and environment words contain no digits, so they never are either.
     """
     text = lowered
-    if entity:
-        text = re.sub(r"\b" + re.escape(entity.lower()) + r"\b", " ", text)
+    for name in names:
+        text = re.sub(_name_pattern(name), " ", text)
     text = re.sub(r"\b\d{4}-\d{1,2}-\d{1,2}\b", " ", text)
     found = []
     for token in re.findall(r"[a-z0-9][\w\-.]*[a-z0-9]", text):
@@ -62,10 +131,7 @@ def understand_question(conn, question: str) -> Query:
     q = Query(question=question)
     lowered = question.lower()
 
-    for name in sorted(db.entity_names(conn), key=len, reverse=True):
-        if re.search(r"\b" + re.escape(name.lower()) + r"\b", lowered):
-            q.entity = name
-            break
+    q.entity, q.unknown_entities = _find_entities(conn, question)
 
     for attribute, info in ATTRIBUTES.items():
         if any(word in lowered for word in info["keywords"]):
@@ -80,7 +146,7 @@ def understand_question(conn, question: str) -> Query:
     dates = signals.parse_dates(question, db.now_iso()[:10])
     q.date = dates[0] if dates else None
 
-    q.value_candidates = _value_candidates(lowered, q.entity)
+    q.value_candidates = _value_candidates(lowered, ([q.entity] if q.entity else []) + q.unknown_entities)
     q.value = q.value_candidates[0] if len(q.value_candidates) == 1 else None
 
     if re.search(r"\b(review|pending|waiting|unresolved|conflicts?)\b", lowered) and not q.entity:
@@ -128,6 +194,17 @@ def _period(row) -> str:
 
 
 def build_answer(conn, q: Query) -> Answer:
+    # A named entity memory does not know: never fall back to other entities, for any question type.
+    # A question that mixes a known and an unknown entity is refused too, rather than half-answered.
+    if q.unknown_entities:
+        names = " and ".join(q.unknown_entities)
+        if q.intent == "ever" and not q.entity:
+            return Answer(f"No. Nothing about {names} has been recorded.", [], q)
+        text = f"I have no memory about {names}. I won't guess."
+        if q.entity:
+            text += f" Ask about {q.entity} on its own to see what is recorded for it."
+        return Answer(text, [], q)
+
     if q.intent == "review":
         rows = conn.execute(db.MEMORY_SELECT + " WHERE m.status = 'pending_review' ORDER BY m.id").fetchall()
         if not rows:
