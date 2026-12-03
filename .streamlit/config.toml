@@ -1,0 +1,92 @@
+# MemoryMesh visual identity: editorial, warm and quiet.
+#   Light: warm ivory paper, cream surfaces, ink type, olive and sage accents, terracotta highlights.
+#   Dark:  deep charcoal, warm white type, the same olive / sage family, softened highlights.
+#
+# Defining both [theme.light] and [theme.dark] turns on Streamlit's System / Light / Dark switch
+# (menu ⋮). Until a reader chooses, the computer's setting is used. Streamlit keeps the choice while
+# moving between pages, but stores it per page address (see the Phase 1.5 notes in the report).
+#
+# Fonts are Streamlit's bundled faces (Source Serif for headings, Source Sans for text), so nothing
+# is downloaded: the app looks the same offline. tests/test_theme.py checks every colour pair below
+# for readable contrast in both modes.
+#
+# Named colours carry meaning everywhere (badges, charts):
+#   blue = REPLACE   violet = MODIFY   green = COEXIST / active   red = REJECT   orange = REVIEW / demo
+# chartCategoricalColors lists them in that order, so charts and badges always agree.
+
+[theme]
+font = "sans-serif"
+headingFont = "serif"
+codeFont = "monospace"
+baseFontSize = 15
+headingFontSizes = ["2.75rem", "1.6rem", "1.2rem", "1.02rem", "0.95rem", "0.85rem"]
+headingFontWeights = [500, 500, 600, 600, 600, 600]
+metricValueFontSize = "2.1rem"
+metricValueFontWeight = 500
+baseRadius = "6px"
+buttonRadius = "full"
+showWidgetBorder = true
+showSidebarBorder = true
+linkUnderline = false
+paddingTop = "2.5rem"
+paddingBottom = "4rem"
+
+[theme.light]
+primaryColor = "#55602F"
+backgroundColor = "#FAF7F0"
+secondaryBackgroundColor = "#F2EDE2"
+codeBackgroundColor = "#F2EDE2"
+textColor = "#1E1C18"
+codeTextColor = "#3F3A31"
+linkColor = "#4E5A2B"
+borderColor = "#DED6C6"
+blueColor = "#2E6480"
+violetColor = "#6A5288"
+greenColor = "#4D7340"
+redColor = "#A23B2C"
+orangeColor = "#B0502A"
+yellowColor = "#7F5F0E"
+grayColor = "#6B655A"
+chartCategoricalColors = ["#2E6480", "#6A5288", "#4D7340", "#A23B2C", "#B0502A", "#6B655A", "#7F5F0E"]
+dataframeBorderColor = "#DED6C6"
+dataframeHeaderBackgroundColor = "#F2EDE2"
+dataframeHeaderTextColor = "#4A453C"
+
+[theme.dark]
+primaryColor = "#6B7A3C"
+backgroundColor = "#1B1A17"
+secondaryBackgroundColor = "#25231F"
+codeBackgroundColor = "#25231F"
+textColor = "#EFEAE0"
+codeTextColor = "#D9D2C4"
+linkColor = "#B7C690"
+borderColor = "#3A3731"
+blueColor = "#86B4CC"
+violetColor = "#B9A5D9"
+greenColor = "#9CBB86"
+redColor = "#E58C78"
+orangeColor = "#E0956A"
+yellowColor = "#D9B45E"
+grayColor = "#A8A194"
+chartCategoricalColors = ["#86B4CC", "#B9A5D9", "#9CBB86", "#E58C78", "#E0956A", "#A8A194", "#D9B45E"]
+dataframeBorderColor = "#3A3731"
+dataframeHeaderBackgroundColor = "#25231F"
+dataframeHeaderTextColor = "#C9C2B4"
+
+[theme.light.sidebar]
+backgroundColor = "#F3EEE2"
+secondaryBackgroundColor = "#E9E2D2"
+codeBackgroundColor = "#E9E2D2"
+textColor = "#1E1C18"
+borderColor = "#DED6C6"
+primaryColor = "#55602F"
+linkColor = "#4E5A2B"
+
+[theme.dark.sidebar]
+backgroundColor = "#161513"
+secondaryBackgroundColor = "#22201C"
+codeBackgroundColor = "#22201C"
+textColor = "#EFEAE0"
+borderColor = "#3A3731"
+primaryColor = "#6B7A3C"
+linkColor = "#B7C690"

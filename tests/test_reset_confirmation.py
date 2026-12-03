@@ -74,8 +74,8 @@ def test_confirmation_stays_cleared_across_pages(paths):
     at = start_app()
     at.sidebar.checkbox(key=MY_KEY).check().run()
     reset_button(at).click().run()
-    for page in ["Add Memory", "Memory Explorer", "Conflict Centre", "Ask MemoryMesh", "Dashboard"]:
-        at.sidebar.radio[1].set_value(page).run()
+    for page in ["capture", "library", "intelligence", "ask", "overview"]:
+        at.switch_page(f"app_pages/{page}.py").run()
         assert not at.exception
         assert at.sidebar.checkbox(key=MY_KEY).value is False and reset_button(at).disabled
     assert not at.sidebar.success                                       # the message is shown once only

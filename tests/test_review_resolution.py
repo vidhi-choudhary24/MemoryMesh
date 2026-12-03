@@ -258,15 +258,16 @@ def test_conflict_centre_offers_end_current_only_for_negated_claims(monkeypatch)
     st.cache_resource.clear()
     try:
         at = AppTest.from_file(str(config.ROOT / "app.py"), default_timeout=60).run()
-        at.sidebar.radio[1].set_value("Add Memory").run()
+        at.switch_page("app_pages/capture.py").run()
         for text, day in [("Server C uses Python 3.12 in production.", "2026-01-01"),
                           ("Server C is not running Python 3.12 in production anymore.", "2026-02-01"),
                           ("Server D uses Python 3.10 in production.", "2026-01-01"),
                           ("Server D uses Python 3.11 in production.", "2026-02-01")]:
             at.text_area[0].set_value(text)
             at.date_input[0].set_value(datetime.date.fromisoformat(day))
-            at.get("form_submit_button")[0].click().run()
-        at.sidebar.radio[1].set_value("Conflict Centre").run()
+            at.get("form_submit_button")[0].click().run()               # preview
+            at.button(key="capture_confirm").click().run()                # confirm and save
+        at.switch_page("app_pages/intelligence.py").run()
         assert not at.exception
         options = sorted(tuple(r.options) for r in at.main.radio)
         assert options == sorted([

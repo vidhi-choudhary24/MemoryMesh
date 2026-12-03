@@ -111,6 +111,17 @@ DB_HOST_PATTERN = re.compile(
     r"([a-z0-9][\w\-.]*[a-z0-9])")
 
 
+# "upgraded from Python 3.12 to Python 3.13", "moved from Python 3.11 to 3.12", "Python was upgraded
+# from 3.12 to 3.13", "Python version changed from 3.11 to 3.12": the value is the one AFTER 'to'.
+# Without this, the first "python X" in the sentence (the OLD version) was taken as the new value.
+# 'python' must come right after 'from', or earlier in the same clause (no full stop in between).
+_VERSION = r"(\d+(?:\.\d+)+)"
+PYTHON_CHANGE_PATTERN = re.compile(
+    r"(?:\bfrom\s+python\s*|python\b[^.]*?\bfrom\s+(?:python\s*)?)(?:version\s*)?" + _VERSION
+    + r"\s+to\s+(?:python\s*)?(?:version\s*)?" + _VERSION + r"(?![\d.]*\d)")
+PYTHON_PATTERN = re.compile(r"python\s*(?:version\s*)?" + _VERSION)
+
+
 def extract_with_rules(text: str, known_entities: list) -> list:
     """Understands only simple sentences about the attributes used in the demo."""
     lowered = text.lower()
@@ -125,9 +136,11 @@ def extract_with_rules(text: str, known_entities: list) -> list:
                        "scope": None, "valid_from": None, "claim_type": "event"})
         return claims
 
-    python = re.search(r"python\s*(?:version\s*)?(\d+(?:\.\d+)+)", lowered)
-    if python:
-        claims.append({"entity": entity, "attribute": "python_version", "value": python.group(1),
+    change = PYTHON_CHANGE_PATTERN.search(lowered)
+    python = PYTHON_PATTERN.search(lowered)
+    if change or python:
+        claims.append({"entity": entity, "attribute": "python_version",
+                       "value": change.group(2) if change else python.group(1),
                        "scope": scope, "valid_from": valid_from})
     db_host = DB_HOST_PATTERN.search(lowered)
     if db_host:

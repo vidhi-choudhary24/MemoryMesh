@@ -157,7 +157,7 @@ def test_conflict_centre_shows_a_warning_and_changes_nothing(tmp_path, monkeypat
     c.close()
 
     at = AppTest.from_file(str(config.ROOT / "app.py"), default_timeout=60).run()
-    at.sidebar.radio[1].set_value("Conflict Centre").run()
+    at.switch_page("app_pages/intelligence.py").run()
     assert at.radio(key=f"choice_{pid}").value == "accept_new"        # the default choice
     at.button(key=f"save_{pid}").click().run()
     assert not at.exception

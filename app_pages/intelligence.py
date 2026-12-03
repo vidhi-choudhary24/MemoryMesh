@@ -1,0 +1,60 @@
+"""Things to review (the Intelligence centre): claims waiting for a human decision, explained in plain
+language, with the formal decision details kept. Every choice goes through resolve_review(), which
+refuses unsafe actions before anything is written."""
+import streamlit as st
+
+from memorymesh.memory import REVIEW_CHOICES, UnsafeReviewAction, open_reviews, resolve_review, review_context
+from memorymesh.normalize import attribute_label
+from ui import components as ui
+from ui import state
+
+conn = state.conn()
+pending = open_reviews(conn)
+ui.page_header("Understand", "Things *to review*",
+               "When new information conflicts with what is known and the evidence does not settle it, "
+               "MemoryMesh does not guess. It keeps both sides here until you decide.")
+
+if not pending:
+    st.success("Nothing is waiting for review. Memory is consistent.", icon=":material/task_alt:")
+
+for item in pending:
+    decision, related = review_context(conn, item["id"])
+    with st.container(border=True):
+        st.caption(f"M{item['id']} · {item['entity_name'].upper()} · {attribute_label(item['attribute']).upper()}"
+                   f" · {item['scope'].upper()}")
+        said = f"#### {item['source_name']} says **{item['value']}**"
+        st.markdown(f"{said}; memory says **{related['value']}**." if related is not None else f"{said}.")
+        st.markdown(f"{ui.decision_badge('REVIEW', decision['sub_type'] if decision else '')}  "
+                    f":gray[{decision['explanation'] if decision else ''}]")
+
+        new_side, old_side = st.columns(2, gap="large")
+        with new_side:
+            st.caption("WHAT WAS JUST SAID")
+            st.markdown(f"### {item['value']}")
+            st.markdown(f"From **{item['source_name']}** (trust: {item['source_trust']})  \n"
+                        f"Would be valid: {ui.valid_period(item)}  \n:gray[*“{item['observation_text']}”*]")
+        with old_side:
+            st.caption("WHAT MEMORY SAYS NOW")
+            if related is not None:
+                st.markdown(f"### {related['value']}")
+                st.markdown(f"M{related['id']}, {related['status']} · from **{related['source_name']}** "
+                            f"(trust: {related['source_trust']})  \nValid: {ui.valid_period(related)}  \n"
+                            f":gray[*“{related['observation_text']}”*]")
+            else:
+                st.markdown(":gray[*Nothing to compare with.*]")
+
+        # 'End the current value' only applies to claims that say a value is no longer true
+        options = [c for c in REVIEW_CHOICES
+                   if c != "end_current" or (decision is not None and decision["sub_type"] == "negated")]
+        choice = st.radio("What should MemoryMesh believe?", options, format_func=REVIEW_CHOICES.get,
+                          key=f"choice_{item['id']}")
+        note = st.text_input("Note (optional)", key=f"note_{item['id']}",
+                             placeholder="Why you decided this, for the record")
+        if st.button("Save decision", key=f"save_{item['id']}", type="primary", icon=":material/gavel:"):
+            try:
+                result = resolve_review(conn, item["id"], choice, note)
+            except UnsafeReviewAction as exc:
+                st.warning(str(exc), icon=":material/warning:")
+            else:
+                st.success(f"{result.decision}: {result.explanation}")
+                st.rerun()

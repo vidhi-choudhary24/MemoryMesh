@@ -25,7 +25,7 @@ def app(tmp_path, monkeypatch):
 
 
 def test_original_text_has_no_stray_quote_marker(app):
-    app.sidebar.radio[1].set_value("Memory Explorer").run()
+    app.switch_page("app_pages/library.py").run()
     assert not app.exception
     shown = [m.value for m in app.markdown if m.value.startswith("**Original text:**")]
     assert shown == [f"**Original text:** {TEXT}"]

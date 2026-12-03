@@ -229,7 +229,7 @@ def test_app_shows_unknown_for_a_cleared_start(tmp_path, monkeypatch):
     c.close()
 
     at = AppTest.from_file(str(config.ROOT / "app.py"), default_timeout=60).run()
-    at.sidebar.radio[1].set_value("Memory Timeline").run()
+    at.switch_page("app_pages/timeline.py").run()
     assert not at.exception
     text = " ".join(m.value for m in at.markdown)
     assert "valid **unknown → 2026-06-01**" in text and "None" not in text

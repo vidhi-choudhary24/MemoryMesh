@@ -190,6 +190,9 @@ def _period(row) -> str:
     start = row["valid_from"] or "unknown start"
     end = row["valid_to"] or "now"
     approx = " (start approx.)" if row["valid_from_approx"] and row["valid_from"] else ""
+    if row["valid_from"] and row["valid_to"] == row["valid_from"]:
+        # Periods are [valid_from, valid_to): equal dates mean the value was replaced the day it began
+        return f"{start} (replaced the same day){approx}"
     return f"{start} → {end}{approx}"
 
 
