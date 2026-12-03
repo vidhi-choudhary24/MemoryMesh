@@ -12,7 +12,7 @@ from . import db
 from .engine import decide
 from .extractor import extract
 from .models import Claim, Decision
-from .normalize import attribute_kind, entity_key
+from .normalize import attribute_kind, entity_key, value_key
 
 
 @dataclass
@@ -213,6 +213,7 @@ REVIEW_CHOICES = {
     "accept_new": "Accept the new claim (it replaces the current value)",
     "keep_existing": "Keep the current value (reject the new claim)",
     "keep_both": "Keep both (they are both true)",
+    "end_current": "End the current value (the text says it is no longer true)",
 }
 
 
@@ -234,19 +235,53 @@ class UnsafeReviewAction(ValueError):
     """The chosen review action would break the timeline. Nothing was changed."""
 
 
-def _check_review_is_safe(conn, pending, related, choice: str) -> None:
+def _check_review_is_safe(conn, pending, related, choice: str, review_type: str = "") -> None:
     """Refuse accept_new / keep_both if the result would have a period that ends before it
-    starts, overlap a past period, or (accept_new) leave two current values in one scope.
+    starts, overlap a past period, (accept_new) leave two current values in one scope or end
+    a value in another scope, or store a value the text says is NOT true. Refuse end_current
+    unless it ends exactly the value the text denies.
 
     Only reads the database. Raises UnsafeReviewAction with a reason the reviewer can act on.
     """
-    if choice not in ("accept_new", "keep_both"):
+    if choice not in ("accept_new", "keep_both", "end_current"):
         return
-    label = "Accept new" if choice == "accept_new" else "Keep both"
+    label = {"accept_new": "Accept new", "keep_both": "Keep both", "end_current": "End the current value"}[choice]
     start = pending["valid_from"]
     what = f"M{pending['id']} ({pending['value']}, from {start})"
     advice = " Nothing was changed. Choose 'Keep existing', or add the information again with the correct dates."
     replaced = related if choice == "accept_new" else None
+
+    # H2. A negated claim ("is not running 3.12") must never be stored as a true value
+    negated = review_type == "negated"
+    if negated and choice in ("accept_new", "keep_both"):
+        raise UnsafeReviewAction(
+            f"{label} is not safe: the text says '{pending['value']}' is NOT true, so accepting it would store "
+            f"'{pending['value']}' as true. Choose 'End the current value' if the current value has stopped "
+            "being true, or 'Keep existing'. Nothing was changed.")
+    if choice == "end_current":
+        if not negated:
+            raise UnsafeReviewAction(
+                f"{label} is only for claims that say a value is no longer true; this claim does not. "
+                "Nothing was changed.")
+        if (related is None or related["status"] != "active" or related["scope"] != pending["scope"]
+                or value_key(related["attribute"], related["value"]) != value_key(pending["attribute"], pending["value"])):
+            raise UnsafeReviewAction(
+                f"{label} is not safe: '{pending['value']}' is not the current value for {pending['scope']}, so "
+                "there is nothing matching to end. Nothing was changed. Choose 'Keep existing'.")
+        if not (start and related["valid_from"] and start > related["valid_from"]):
+            raise UnsafeReviewAction(
+                f"{label} is not safe: M{related['id']} ({related['value']}) started {related['valid_from'] or 'on an '
+                'unknown date'}, so it cannot end on {start}. Nothing was changed. Choose 'Keep existing'.")
+        return
+
+    # H1. Accept new must not end a value that belongs to another scope (e.g. the claim names no
+    # environment but the value it was compared with is production)
+    if replaced is not None and replaced["scope"] != pending["scope"]:
+        raise UnsafeReviewAction(
+            f"{label} is not safe: M{replaced['id']} ({replaced['value']}) is the value for '{replaced['scope']}', "
+            f"but the claim is for '{pending['scope']}'. Accepting it would end the '{replaced['scope']}' value. "
+            f"Nothing was changed. Choose 'Keep both' to store the claim for '{pending['scope']}' without changing "
+            f"'{replaced['scope']}', 'Keep existing', or add the information again naming the environment.")
 
     # 1. The value being replaced would end before it started
     if replaced is not None and start and replaced["valid_from"] and start < replaced["valid_from"]:
@@ -288,10 +323,10 @@ def resolve_review(conn, memory_id: int, choice: str, note: str = "") -> Decisio
         raise ValueError("This item is not waiting for review.")
     if choice not in REVIEW_CHOICES:
         raise ValueError(f"Unknown choice: {choice}")
-    _, related = review_context(conn, memory_id)
+    review, related = review_context(conn, memory_id)
     if related is not None and related["status"] != "active":
         related = None
-    _check_review_is_safe(conn, pending, related, choice)
+    _check_review_is_safe(conn, pending, related, choice, review["sub_type"] if review else "")
     at = db.now_iso()
     note = f" Reviewer note: {note}" if note.strip() else ""
 
@@ -317,13 +352,27 @@ def resolve_review(conn, memory_id: int, choice: str, note: str = "") -> Decisio
             decision = Decision("COEXIST", "human_keep_both", related["id"] if related else None,
                                 f"A reviewer decided M{memory_id} ({pending['value']}) and the current value "
                                 f"are both true.{note}")
+        elif choice == "end_current":
+            # The text says the current value is no longer true: end it, store nothing new.
+            # The negated claim itself is never made active (its value is the one it denies).
+            estimated = " (an estimate: the day the text was received)" if pending["valid_from_approx"] else ""
+            conn.execute("UPDATE memories SET status = 'historical', valid_to = ?, superseded_at = ? WHERE id = ?",
+                         (pending["valid_from"], at, related["id"]))
+            conn.execute("UPDATE memories SET status = 'rejected', superseded_at = ? WHERE id = ?", (at, memory_id))
+            decision = Decision("MODIFY", "human_end", related["id"],
+                                f"A reviewer confirmed M{memory_id}: '{pending['value']}' is no longer true. "
+                                f"M{related['id']} ({related['value']}) becomes historical, true until "
+                                f"{pending['valid_from']}{estimated}. No new value is stored.{note}")
         else:
             raise ValueError(f"Unknown choice: {choice}")
 
         decision_id = _record_decision(conn, pending["observation_id"], memory_id, decision.target_id,
                                        decision, by="human")
         _history(conn, memory_id, decision_id, f"review_{choice}", "status", "pending_review",
-                 "rejected" if choice == "keep_existing" else "active", at)
-        if choice == "accept_new" and related is not None:
-            _history(conn, related["id"], decision_id, "superseded", "status", "active", "historical", at)
+                 "rejected" if choice in ("keep_existing", "end_current") else "active", at)
+        if choice in ("accept_new", "end_current") and related is not None:
+            _history(conn, related["id"], decision_id, "superseded" if choice == "accept_new" else "ended",
+                     "status", "active", "historical", at)
+        if choice == "end_current":
+            _history(conn, related["id"], decision_id, "ended", "valid_to", None, pending["valid_from"], at)
     return decision

@@ -38,7 +38,8 @@ def build_graph(conn, include_inactive: bool = True, entity: str = None) -> nx.D
                           "AND related_memory_id IS NOT NULL AND memory_id != related_memory_id"):
         a, b = f"M{d['memory_id']}", f"M{d['related_memory_id']}"
         if a in graph and b in graph:
-            graph.add_edge(a, b, label="corrected" if d["sub_type"] == "correction" else "replaced", style="dashed")
+            label = {"correction": "corrected", "human_end": "ended"}.get(d["sub_type"], "replaced")
+            graph.add_edge(a, b, label=label, style="dashed")
     return graph
 
 

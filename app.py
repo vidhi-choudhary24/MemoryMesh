@@ -220,7 +220,10 @@ elif page == "Conflict Centre":
                                 f"Text: *{related['observation_text']}*")
                 else:
                     st.markdown("_Nothing to compare with._")
-            choice = st.radio("Your decision", list(REVIEW_CHOICES), format_func=REVIEW_CHOICES.get,
+            # 'End the current value' only applies to claims that say a value is no longer true
+            options = [c for c in REVIEW_CHOICES
+                       if c != "end_current" or (decision is not None and decision["sub_type"] == "negated")]
+            choice = st.radio("Your decision", options, format_func=REVIEW_CHOICES.get,
                               key=f"choice_{item['id']}")
             note = st.text_input("Note (optional)", key=f"note_{item['id']}")
             if st.button("Save decision", key=f"save_{item['id']}", type="primary"):
