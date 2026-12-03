@@ -5,8 +5,8 @@
 2. The matching SQL query fetches the facts.
 3. build_answer() writes the answer from those facts with a fixed template, so the facts
    in the answer always match the database.
-4. (Optional) polish_with_ai() asks Gemini to reword the answer. The reworded answer is
-   used only if it still cites the same memory IDs; otherwise the template answer stays.
+4. (Optional) polish_with_ai() asks Gemini for one short, fact-free introduction sentence,
+   shown above the template answer. The answer itself is never changed by the AI.
 """
 import re
 from dataclasses import dataclass, field
@@ -246,28 +246,64 @@ def build_answer(conn, q: Query) -> Answer:
     return Answer("History:\n" + "\n".join(lines), rows, q)
 
 
-POLISH_PROMPT = """Rewrite the ANSWER below as a short, friendly reply to the QUESTION.
-Use ONLY the facts in the ANSWER. Keep every memory ID like [M3] next to the fact it supports.
-Do not add any fact, date or value that is not in the ANSWER. If the ANSWER says it does not know, say so.
+POLISH_PROMPT = """Write ONE short, friendly sentence that introduces an answer to the QUESTION.
+Do not answer the question. Do not mention any value, version, host, date, number, yes or no.
+Example: "Here is what memory has recorded about this."
 
 QUESTION: {question}
-
-ANSWER:
-{answer}
 """
+
+INTRO_MAX_LENGTH = 160
+# Words that could state, pre-empt or change the meaning of the answer shown below the introduction
+_INTRO_BANNED_WORDS = re.compile(
+    r"\b(yes|no|not|never|neither|nor|none|nothing|nobody|cannot|false|true|rejected|accepted|active|"
+    r"historical|until|since|current|currently|previously|formerly|confirmed|correct|incorrect|wrong|"
+    r"pending|january|february|march|april|may|june|july|august|september|october|november|december|"
+    r"today|yesterday|tomorrow)\b|n['’]t\b", re.I)
+
+
+def _valid_intro(intro, answer: Answer) -> Optional[str]:
+    """The introduction, trimmed, if it is safe to show above the answer; otherwise None.
+    It must say nothing factual: no digits, citations, dates, identifiers, values or verdicts."""
+    if not isinstance(intro, str):
+        return None
+    intro = intro.strip()
+    if not intro or "\n" in intro or "\r" in intro or len(intro) > INTRO_MAX_LENGTH:
+        return None
+    if re.search(r"\d", intro) or re.search(r"[\[\]]", intro):        # numbers, dates, versions, [M1]
+        return None
+    if re.search(r"[.!?;:]", intro[:-1]):                              # a second sentence, or a list
+        return None
+    if re.search(r"\w[-_./@:\\]\w", intro):                            # identifiers: db-primary, example.com
+        return None
+    if _INTRO_BANNED_WORDS.search(intro):
+        return None
+    lowered = intro.lower()
+    for row in answer.facts:                                           # any value from the answer itself
+        value = str(row["value"]).strip().lower()
+        if value and re.search(r"(?<!\w)" + re.escape(value) + r"(?!\w)", lowered):
+            return None
+    return intro
 
 
 def polish_with_ai(conn, answer: Answer) -> Answer:
-    """Optional: let Gemini reword the answer. Falls back silently to the template answer."""
-    ids = set(re.findall(r"\[M\d+\]", answer.text))
-    try:
-        text = call_gemini(POLISH_PROMPT.format(question=answer.query.question, answer=answer.text),
-                           conn=conn, as_json=False)
-    except LLMError:
+    """Optional: put one AI-written introduction sentence above the answer.
+
+    The answer itself is never changed: the result is the introduction, a blank line, then the
+    original text byte for byte. Answers without citations are never sent to the AI. Anything
+    unusable (an AI error, a non-text or empty reply, or an introduction that fails the checks)
+    leaves the original answer as it is. Cached replies go through the same checks every time.
+    """
+    if not re.search(r"\[M\d+\]", answer.text):
         return answer
-    if set(re.findall(r"\[M\d+\]", text)) != ids:
-        return answer   # the AI dropped or invented a citation, so do not trust the rewording
-    return Answer(text, answer.facts, answer.query, polished=True)
+    try:
+        intro = call_gemini(POLISH_PROMPT.format(question=answer.query.question), conn=conn, as_json=False)
+    except (LLMError, AttributeError, TypeError):                       # AI down, or a malformed reply
+        return answer
+    intro = _valid_intro(intro, answer)
+    if intro is None:
+        return answer
+    return Answer(f"{intro}\n\n{answer.text}", answer.facts, answer.query, polished=True)
 
 
 def ask(conn, question: str, use_ai: bool = False) -> Answer:

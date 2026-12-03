@@ -292,14 +292,14 @@ elif page == "Ask MemoryMesh":
     examples = [q["question"] for q in demo.load_questions()]
     picked = st.selectbox("Example questions (from the demo)", [""] + examples)
     question = st.text_input("Your question", value=picked)
-    use_ai = st.checkbox("Reword the answer with AI (facts and citations stay the same)",
+    use_ai = st.checkbox("Add an AI-written introduction (the answer itself is not changed)",
                          value=False, disabled=not llm.is_configured())
     if st.button("Ask", type="primary") and question.strip():
         answer = ask(conn, question, use_ai=use_ai)
         with st.container(border=True):
             st.markdown(answer.text)
             if answer.polished:
-                st.caption("Reworded by AI; citations checked against the facts below.")
+                st.caption("Intro written by AI; the facts below are unchanged from memory.")
         if answer.facts:
             st.markdown("**Memories used**")
             st.dataframe(memories_frame(answer.facts), hide_index=True)
