@@ -151,25 +151,48 @@ def extract_with_rules(text: str, known_entities: list) -> list:
 
 # ---------------- Step 2: checks in plain Python ----------------
 
+class MalformedClaim(Exception):
+    """One claim from the AI has a field of the wrong type (e.g. scope: ["prod"])."""
+
+
+def _text_field(raw: dict, key: str):
+    """The field as text; None when missing, null or "null". Any other type is malformed:
+    lists, objects, numbers and booleans are never turned into text (3.10 would become '3.1')."""
+    found = raw.get(key)
+    if found is None or found == "null":
+        return None
+    if not isinstance(found, str):
+        raise MalformedClaim(f"'{key}' is a {type(found).__name__}, not text")
+    return found
+
+
+def _optional_text(raw: dict, key: str):
+    """valid_from / claim_type: anything that is not text counts as absent (both are re-checked anyway)."""
+    found = raw.get(key)
+    return found if isinstance(found, str) else None
+
+
 def finalize_claim(raw: dict, text: str, observed_date: str) -> Claim:
-    """Clean one raw claim and re-check its type and date against the original text."""
-    entity = str(raw.get("entity") or "it").strip()
-    attribute = normalize_attribute(str(raw.get("attribute") or ""))
-    value = str(raw.get("value") or "").strip()
-    scope = normalize_scope(raw.get("scope") if raw.get("scope") not in (None, "null") else None)
+    """Clean one raw claim and re-check its type and date against the original text.
+    Raises MalformedClaim if entity, attribute, value or scope is not text."""
+    entity = (_text_field(raw, "entity") or "it").strip()
+    attribute = normalize_attribute(_text_field(raw, "attribute") or "")
+    value = (_text_field(raw, "value") or "").strip()
+    scope = normalize_scope(_text_field(raw, "scope"))
+    raw_type = _optional_text(raw, "claim_type")
     found_signals = []
 
     # Dates: trust a date only if it is really written in the text
     text_dates = signals.parse_dates(text, observed_date)
-    proposed = raw.get("valid_from")
-    proposed = str(proposed)[:10] if proposed not in (None, "", "null") else None
+    proposed = _optional_text(raw, "valid_from")
+    proposed = proposed[:10] if proposed not in (None, "", "null") else None
     if proposed and attribute in DATE_VALUED and proposed == value_key(attribute, value):
         # e.g. "the deadline is 2026-12-10": that date is the value, not when the fact became true
         found_signals.append(f"{proposed} is the value itself, not the date the fact became true")
         proposed = None
     if proposed and proposed in text_dates:
         valid_from, approx = proposed, False
-    elif not proposed and text_dates and raw.get("claim_type") == "event":
+    elif not proposed and text_dates and raw_type == "event":
         valid_from, approx = text_dates[0], False
     else:
         if proposed:
@@ -177,7 +200,7 @@ def finalize_claim(raw: dict, text: str, observed_date: str) -> Claim:
         valid_from, approx = observed_date[:10], True
 
     # Claim type: decided by words really present in the text
-    proposed_type = raw.get("claim_type") if raw.get("claim_type") in CLAIM_TYPES else "statement"
+    proposed_type = raw_type if raw_type in CLAIM_TYPES else "statement"
     uncertain = signals.find_uncertainty(text)
     correction = signals.find_correction(text)
     change = signals.find_change(text)
@@ -219,27 +242,48 @@ def finalize_claim(raw: dict, text: str, observed_date: str) -> Claim:
                  previous_value=previous_value)
 
 
+def _finalize_all(raw_claims: list, text: str, observed_date: str):
+    """Finalize every usable claim. Returns (claims, skipped): skipped describes each malformed claim.
+    A claim without a value is not malformed, just empty, and is left out silently (as before)."""
+    claims, skipped = [], []
+    for number, raw in enumerate(raw_claims, 1):
+        if not isinstance(raw, dict):
+            skipped.append(f"claim {number} is a {type(raw).__name__}, not an object")
+            continue
+        if raw.get("value") in (None, "", "null"):
+            continue
+        try:
+            claims.append(finalize_claim(raw, text, observed_date))
+        except MalformedClaim as exc:
+            skipped.append(f"claim {number}: {exc}")
+    return claims, skipped
+
+
 def extract(text: str, observed_date: str, known_entities: list, conn=None,
             mode: str = None, demo_claims: list = None) -> ExtractionResult:
     """Run extraction with the chosen mode and always return an ExtractionResult."""
     mode = (mode or config.EXTRACTION_MODE).lower()
     if demo_claims is not None:
-        raw_claims, method, warning = demo_claims, "demo", None
+        (claims, skipped), method, warning = _finalize_all(demo_claims, text, observed_date), "demo", None
     elif mode == "rules":
-        raw_claims, method, warning = extract_with_rules(text, known_entities), "rules", None
+        (claims, skipped), method, warning = (_finalize_all(extract_with_rules(text, known_entities), text,
+                                                            observed_date), "rules", None)
     else:
         try:
-            raw_claims, method, warning = extract_with_llm(text, observed_date, conn), "llm", None
+            claims, skipped = _finalize_all(extract_with_llm(text, observed_date, conn), text, observed_date)
+            if skipped and not claims:
+                # Every claim was malformed: the AI answer is unusable, same path as any other AI failure
+                raise LLMError(f"The AI answer contained only malformed claims ({'; '.join(skipped)}).")
+            method, warning = "llm", None
         except LLMError as exc:
             if mode == "llm":
                 return ExtractionResult([], "failed", error=str(exc))
-            raw_claims = extract_with_rules(text, known_entities)
+            claims, skipped = _finalize_all(extract_with_rules(text, known_entities), text, observed_date)
             method, warning = "rules", f"AI unavailable, used simple rules instead. ({exc})"
 
-    claims = []
-    for raw in raw_claims:
-        if isinstance(raw, dict) and raw.get("value") not in (None, ""):
-            claims.append(finalize_claim(raw, text, observed_date))
+    if skipped:
+        note = f"Skipped {len(skipped)} malformed claim(s): {'; '.join(skipped)}."
+        warning = f"{warning} {note}" if warning else note
     if not claims:
         return ExtractionResult([], method, warning,
                                 error="No facts were found in this text. Try a simpler, more "

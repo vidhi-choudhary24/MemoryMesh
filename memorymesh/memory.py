@@ -5,6 +5,7 @@ fails halfway, SQLite undoes the whole step, so memory is never left half-update
 Nothing is ever deleted: old values change status and the change is written to
 memory_history.
 """
+import logging
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -13,6 +14,8 @@ from .engine import decide
 from .extractor import extract
 from .models import Claim, Decision
 from .normalize import attribute_kind, entity_key, value_key
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -180,7 +183,18 @@ def ingest(conn, text: str, source_name: str = "Me", trust_level: str = "normal"
                            (text, source["id"], observed_at))
         observation = conn.execute("SELECT * FROM observations WHERE id = ?", (cur.lastrowid,)).fetchone()
 
-    result = extract(text, observed_at[:10], db.entity_names(conn), conn=conn, mode=mode, demo_claims=demo_claims)
+    try:
+        result = extract(text, observed_at[:10], db.entity_names(conn), conn=conn, mode=mode,
+                         demo_claims=demo_claims)
+    except Exception as exc:
+        # Safety net for a bug in extraction: record the failure on the observation (never leave it
+        # looking unprocessed), log the traceback, and report the error. Memory is not touched.
+        error = f"Extraction failed unexpectedly ({type(exc).__name__}: {exc})."
+        logger.exception("Extraction failed for observation %s", observation["id"])
+        with conn:
+            conn.execute("UPDATE observations SET extraction_method = 'failed', extraction_error = ? WHERE id = ?",
+                         (error, observation["id"]))
+        return IngestReport(observation["id"], "failed", error=error)
     report = IngestReport(observation["id"], result.method, warning=result.warning, error=result.error)
 
     with conn:
