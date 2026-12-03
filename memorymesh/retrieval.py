@@ -26,7 +26,8 @@ class Query:
     attribute: Optional[str] = None
     scope: Optional[str] = None
     date: Optional[str] = None
-    value: Optional[str] = None
+    value: Optional[str] = None                           # the ONE value asked about, if exactly one was found
+    value_candidates: list = field(default_factory=list)  # every value-like word found in the question
     intent: str = "current"
 
 
@@ -36,6 +37,25 @@ class Answer:
     facts: list = field(default_factory=list)   # rows used to answer
     query: Optional[Query] = None
     polished: bool = False
+
+
+def _value_candidates(lowered: str, entity: Optional[str]) -> list:
+    """Value-like words in a question: 3.12, db-99, 10.0.0.5, db01.prod.example.com.
+
+    A candidate contains a digit and is not only digits (so years, days and other plain numbers are
+    skipped). The entity name, written dates and ordinals ('1st') are never candidates; attribute
+    and environment words contain no digits, so they never are either.
+    """
+    text = lowered
+    if entity:
+        text = re.sub(r"\b" + re.escape(entity.lower()) + r"\b", " ", text)
+    text = re.sub(r"\b\d{4}-\d{1,2}-\d{1,2}\b", " ", text)
+    found = []
+    for token in re.findall(r"[a-z0-9][\w\-.]*[a-z0-9]", text):
+        if (re.search(r"\d", token) and not token.isdigit()
+                and not re.fullmatch(r"\d+(?:st|nd|rd|th)", token) and token not in found):
+            found.append(token)
+    return found
 
 
 def understand_question(conn, question: str) -> Query:
@@ -52,14 +72,16 @@ def understand_question(conn, question: str) -> Query:
             q.attribute = attribute
             break
 
-    scope = re.search(r"\b(production|prod|staging|stage|development|dev|testing|test|qa)\b", lowered)
+    # Not inside a host name: 'db01.prod.example.com' names no environment (same rule as the extractor)
+    scope = re.search(r"(?<![\w.\-])(production|prod|staging|stage|development|dev|testing|test|qa)(?![\w\-]|\.\w)",
+                      lowered)
     q.scope = normalize_scope(scope.group(1)) if scope else None
 
     dates = signals.parse_dates(question, db.now_iso()[:10])
     q.date = dates[0] if dates else None
 
-    version = re.search(r"\b\d+\.\d+(?:\.\d+)*\b", question)
-    q.value = version.group(0) if version else None
+    q.value_candidates = _value_candidates(lowered, q.entity)
+    q.value = q.value_candidates[0] if len(q.value_candidates) == 1 else None
 
     if re.search(r"\b(review|pending|waiting|unresolved|conflicts?)\b", lowered) and not q.entity:
         q.intent = "review"
@@ -176,8 +198,21 @@ def build_answer(conn, q: Query) -> Answer:
 
     if q.intent == "ever":
         rows = conn.execute(db.MEMORY_SELECT + where + " ORDER BY m.id", params).fetchall()
-        if q.value:
-            rows = [r for r in rows if value_key(r["attribute"], r["value"]) == q.value]
+        if not q.value:
+            # No single value was asked about: list what is recorded, without claiming Yes or No
+            accepted = [r for r in rows if r["status"] in ("active", "historical")]
+            if q.value_candidates:
+                lead = (f"I could not tell which single value you are asking about "
+                        f"({', '.join(q.value_candidates)}).")
+            else:
+                lead = "I could not tell which value you are asking about."
+            if not accepted:
+                return Answer(f"{lead} Nothing accepted is recorded for this.", [], q)
+            lines = [f"- {_label(r)} = {r['value']} [M{r['id']}] (valid {_period(r)}, {r['status']})"
+                     for r in accepted]
+            return Answer(f"{lead} Recorded values:\n" + "\n".join(lines), accepted, q)
+        # Same normalisation on both sides: 'DB-01' matches 'db-01', 'Python 3.12' matches '3.12'
+        rows = [r for r in rows if value_key(r["attribute"], r["value"]) == value_key(r["attribute"], q.value)]
         if not rows:
             return Answer("No. Nothing like that has ever been recorded.", [], q)
         true_rows = [r for r in rows if r["status"] in ("active", "historical")]
@@ -189,7 +224,9 @@ def build_answer(conn, q: Query) -> Answer:
         for r in rows:
             reason = conn.execute("SELECT explanation FROM decisions WHERE memory_id = ? ORDER BY id DESC LIMIT 1",
                                   (r["id"],)).fetchone()
-            lines.append(f"- [M{r['id']}] {r['value']} from {r['source_name']} was {r['status'].replace('_', ' ')}: "
+            state = ("is waiting for review (not counted as true)" if r["status"] == "pending_review"
+                     else f"was {r['status'].replace('_', ' ')}")
+            lines.append(f"- [M{r['id']}] {r['value']} from {r['source_name']} {state}: "
                          f"{reason['explanation'] if reason else ''}")
         return Answer("No. Memory has never accepted this. Claims that were received:\n" + "\n".join(lines), rows, q)
 
