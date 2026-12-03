@@ -98,8 +98,8 @@ def apply_decision(conn, decision: Decision, claim: Claim, entity_id: int, obser
                      "VALUES (?, ?, ?, ?)", (memory_id, source["id"], observation["id"], at))
         # The value before it ended on the old date; it now ends on the corrected date
         before = conn.execute(
-            "SELECT id FROM memories WHERE entity_id = ? AND attribute = ? AND scope = ? "
-            "AND status = 'historical' AND valid_to = ?",
+            "SELECT id, valid_from, valid_from_approx FROM memories WHERE entity_id = ? AND attribute = ? "
+            "AND scope = ? AND status = 'historical' AND valid_to = ?",
             (entity_id, target["attribute"], target["scope"], old_date)).fetchall()
     elif kind == ("MODIFY", "refine"):
         new_claim = Claim(**{**claim.__dict__, "valid_from": target["valid_from"],
@@ -141,6 +141,12 @@ def apply_decision(conn, decision: Decision, claim: Claim, entity_id: int, obser
         for row in before:
             conn.execute("UPDATE memories SET valid_to = ? WHERE id = ?", (claim.valid_from, row["id"]))
             _history(conn, row["id"], decision_id, "date_corrected", "valid_to", old_date, claim.valid_from, at)
+            # Same rule as REPLACE/supersede: an estimated start on or after the new end date was
+            # wrong, so the real start is unknown. (The engine sends exact starts like this to REVIEW.)
+            if row["valid_from_approx"] and row["valid_from"] and row["valid_from"] >= claim.valid_from:
+                conn.execute("UPDATE memories SET valid_from = NULL WHERE id = ?", (row["id"],))
+                _history(conn, row["id"], decision_id, "start_unknown", "valid_from",
+                         row["valid_from"], None, at)
     else:
         status_word = {"REJECT": "rejected", "REVIEW": "sent_to_review"}.get(decision.decision, "created")
         _history(conn, memory_id, decision_id, status_word, "value", None, claim.value, at)

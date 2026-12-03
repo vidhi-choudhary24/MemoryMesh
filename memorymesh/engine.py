@@ -214,6 +214,19 @@ def decide(claim: Claim, source_trust: str, same_scope: list, other_scopes: list
         match = same_value_rows[0]
         if (claim.claim_type == "correction" and not claim.valid_from_approx
                 and claim.valid_from != match["valid_from"]):
+            # The value before it ends where it starts, so it would now end on the corrected date.
+            # An EXACT start on or after that date would leave an empty or reversed period: a human
+            # must decide. (An estimated start there is cleared to unknown when the correction is applied.)
+            cut_short = [r for r in history
+                         if r["valid_to"] and r["valid_to"] == match["valid_from"] and r["valid_from"]
+                         and not r["valid_from_approx"] and r["valid_from"] >= claim.valid_from]
+            if cut_short:
+                prev = cut_short[0]
+                return Decision("REVIEW", "conflict", match["id"],
+                                f"The text moves the start of {_describe(match)} from {match['valid_from']} to "
+                                f"{claim.valid_from}.{signal_note} But {_describe(prev)} only started on "
+                                f"{prev['valid_from']} (a date written in the text), so it cannot end on "
+                                f"{claim.valid_from}. A human must decide.")
             return Decision("MODIFY", "date_correction", match["id"],
                             f"The value matches {_describe(match)}, but the text corrects its start "
                             f"date from {match['valid_from']} to {claim.valid_from}.{signal_note} "
