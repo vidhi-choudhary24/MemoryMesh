@@ -217,7 +217,7 @@ elif page == "Memory Explorer":
         st.subheader(f"{chosen}: {m['entity_name']} · {attribute_label(m['attribute'])} · {m['scope']} = {m['value']}")
         st.markdown(f"**Status:** {STATUS_ICONS.get(m['status'])} {m['status']}  ·  **Valid:** "
                     f"{m['valid_from'] or 'unknown'} → {m['valid_to'] or 'now'}  ·  **Learned:** {m['recorded_at']}")
-        st.markdown(f"**Original text:** > {m['observation_text']}")
+        st.markdown(f"**Original text:** {m['observation_text']}")
         st.markdown("**Supported by:** " + ", ".join(db.memory_sources(conn, m["id"])))
         st.markdown("**Decisions about this memory**")
         for d in conn.execute("SELECT * FROM decisions WHERE memory_id = ? OR related_memory_id = ? ORDER BY id",
