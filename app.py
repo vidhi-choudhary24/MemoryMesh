@@ -3,6 +3,7 @@
 Run from the project folder:
     streamlit run app.py
 """
+import sqlite3
 from datetime import date, datetime
 
 import pandas as pd
@@ -27,6 +28,34 @@ STORES = {"My memory": config.DB_PATH, "Demo sandbox": config.DEMO_DB_PATH}
 @st.cache_resource
 def get_conn(path: str):
     return db.connect(path)
+
+
+# Each confirmation is one-time permission for one database. The actions run in button callbacks
+# (before the next script run), where Streamlit allows the confirmation box to be unticked again.
+RESET_CONFIRM_KEYS = {"My memory": "confirm_reset_my_memory", "Demo sandbox": "confirm_reset_demo_sandbox"}
+DEMO_CONFIRM_KEY = "confirm_demo_replay"
+SIDEBAR_MESSAGE_KEY = "sidebar_message"
+
+
+def _reset_store(conn, store_name: str, confirm_key: str) -> None:
+    try:
+        db.reset(conn)
+        st.session_state[SIDEBAR_MESSAGE_KEY] = ("success", f"Memory cleared in {store_name.lower()}.")
+    except sqlite3.Error as exc:            # e.g. the database is locked: nothing was deleted
+        st.session_state[SIDEBAR_MESSAGE_KEY] = ("error", f"Memory was NOT cleared in {store_name.lower()}: {exc}")
+    finally:
+        st.session_state[confirm_key] = False      # every attempt needs a fresh confirmation
+
+
+def _replay_demo(conn) -> None:
+    try:
+        events = demo.replay(conn)
+        st.session_state[SIDEBAR_MESSAGE_KEY] = ("success",
+                                                 f"Demo loaded into the sandbox: {len(events)} events replayed.")
+    except (sqlite3.Error, demo.UnsafeDemoTarget) as exc:     # the replay guard refused, or the database failed
+        st.session_state[SIDEBAR_MESSAGE_KEY] = ("error", f"The demo was NOT loaded: {exc}")
+    finally:
+        st.session_state[DEMO_CONFIRM_KEY] = False
 
 
 def badge(decision: str, sub_type: str = "") -> str:
@@ -70,15 +99,17 @@ with st.sidebar:
         st.caption("The demo runs in a separate **Demo sandbox** database. Switch to it above to load "
                    "the demo; your own memories are never touched.")
     else:
-        confirm_demo = st.checkbox("I want to wipe the demo sandbox and replay the demo")
-        if st.button("▶ Load demo scenario", width="stretch", disabled=not confirm_demo,
-                     help="Wipes the demo sandbox only and replays the 13 scripted demo events (no AI needed)."):
-            demo.replay(conn)
-            st.success("Demo loaded into the sandbox: 13 events replayed.")
-    confirm = st.checkbox(f"I want to delete all memories in {store.lower()}")
-    if st.button("🗑 Reset memory", width="stretch", disabled=not confirm):
-        db.reset(conn)
-        st.success("Memory cleared.")
+        confirm_demo = st.checkbox("I want to wipe the demo sandbox and replay the demo", key=DEMO_CONFIRM_KEY)
+        st.button("▶ Load demo scenario", width="stretch", disabled=not confirm_demo,
+                  help="Wipes the demo sandbox only and replays the 13 scripted demo events (no AI needed).",
+                  on_click=_replay_demo, args=(conn,))
+    reset_key = RESET_CONFIRM_KEYS[store]
+    confirm = st.checkbox(f"I want to delete all memories in {store.lower()}", key=reset_key)
+    st.button("🗑 Reset memory", width="stretch", disabled=not confirm,
+              on_click=_reset_store, args=(conn, store, reset_key))
+    message = st.session_state.pop(SIDEBAR_MESSAGE_KEY, None)
+    if message:
+        (st.success if message[0] == "success" else st.error)(message[1])
 
 
 # ---------------- A. Dashboard ----------------
