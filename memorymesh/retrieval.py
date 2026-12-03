@@ -152,9 +152,18 @@ def build_answer(conn, q: Query) -> Answer:
 
     if q.intent == "known_at":
         moment = q.date + "T23:59:59"
+        # Only values MemoryMesh treated as current at that moment:
+        # - a row stored directly as a past period (backdated fact or period split) was never
+        #   believed current: it is historical but nothing ever superseded it;
+        # - a claim accepted from review was only believed from the moment it was accepted,
+        #   not from the day the text was received (it was waiting for review until then).
+        believed_from = ("COALESCE((SELECT MIN(h.changed_at) FROM memory_history h WHERE h.memory_id = m.id"
+                         " AND h.change IN ('review_accept_new', 'review_keep_both')), m.recorded_at)")
         rows = conn.execute(
             db.MEMORY_SELECT + where +
-            " AND m.status IN ('active', 'historical', 'corrected') AND m.recorded_at <= ?"
+            " AND m.status IN ('active', 'historical', 'corrected')"
+            " AND NOT (m.status = 'historical' AND m.superseded_at IS NULL)"
+            f" AND {believed_from} <= ?"
             " AND (m.superseded_at IS NULL OR m.superseded_at > ?) ORDER BY m.scope",
             params + [moment, moment]).fetchall()
         if not rows:
