@@ -238,9 +238,209 @@ def _date_fix(day):
     (_prev(valid_from="2026-03-01", valid_from_approx=1), "MODIFY/date_correction"),  # estimate: cleared later
     (_prev(valid_from=None, valid_from_approx=1), "MODIFY/date_correction"),        # start already unknown
     (_prev(valid_from="2025-01-01", valid_from_approx=0), "MODIFY/date_correction"),  # exact start before the fix
-    (_prev(valid_from="2026-03-01", valid_from_approx=0, valid_to="2026-04-01"),     # not the period just before
-     "MODIFY/date_correction"),
+    # not the period just before (and over before the corrected date, so not jumped over: see C3)
+    (_prev(valid_from="2025-03-01", valid_from_approx=0, valid_to="2025-04-01"), "MODIFY/date_correction"),
 ])
 def test_engine_date_correction_checks_the_period_it_cuts_short(prev, expected):
     d = decide(_date_fix("2026-02-01"), "normal", [CURRENT], [], history=[prev])
     assert f"{d.decision}/{d.sub_type}" == expected
+
+
+# ---------------- C3: a date correction must not jump over earlier periods ----------------
+
+C3_FIX = "Correction: Server C's migration to Python 3.12 in production actually happened on 2025-03-01."
+C3_STEPS = {
+    "all_written": [("On 2025-01-01 Server C migrated to Python 3.9 in production.", "2025-01-02"),
+                    ("On 2025-06-01 Server C migrated to Python 3.10 in production.", "2025-06-02")],
+    "3.10_estimated": [("On 2025-01-01 Server C migrated to Python 3.9 in production.", "2025-01-02"),
+                       ("Server C was upgraded to Python 3.10 in production.", "2025-06-01")],
+    "3.9_and_3.10_estimated": [("Server C uses Python 3.9 in production.", "2025-01-01"),
+                               ("Server C was upgraded to Python 3.10 in production.", "2025-06-01")],
+}
+
+
+def _c3_setup(conn, variant):
+    for text, observed in C3_STEPS[variant]:
+        add(conn, text, observed)
+    add(conn, "On 2026-01-01 Server C migrated to Python 3.12 in production.", "2026-01-02")
+
+
+def _memories(conn):
+    return {r["id"]: tuple(r) for r in conn.execute("SELECT * FROM memories")}
+
+
+@pytest.mark.parametrize("variant", list(C3_STEPS))
+def test_c3_correction_jumping_over_a_past_period_goes_to_review(conn, variant):
+    """The exact C3 scenario ('all_written') and the variants C2 alone used to apply."""
+    _c3_setup(conn, variant)
+    before = _memories(conn)
+    history_before = conn.execute("SELECT COUNT(*) FROM memory_history").fetchone()[0]
+    assert add(conn, C3_FIX, "2026-02-01", "SRE") == "REVIEW/conflict"
+
+    after = _memories(conn)
+    assert {k: after[k] for k in before} == before                 # 3.9, 3.10 and 3.12 untouched
+    assert [after[k][-5] for k in set(after) - set(before)] == ["pending_review"]   # only the claim added
+    assert not conn.execute("SELECT 1 FROM memory_history WHERE change IN "
+                            "('start_unknown', 'date_corrected')").fetchone()
+    assert conn.execute("SELECT COUNT(*) FROM memory_history").fetchone()[0] == history_before + 1
+
+
+def test_c3_as_of_before_during_and_after_the_affected_periods(conn):
+    _c3_setup(conn, "all_written")
+    add(conn, C3_FIX, "2026-02-01")
+    assert as_of(conn, "2024-12-01") == []          # before any period
+    assert as_of(conn, "2025-02-01") == ["3.9"]     # before the corrected date
+    assert as_of(conn, "2025-04-01") == ["3.9"]     # after the corrected date, inside 3.9
+    assert as_of(conn, "2025-08-01") == ["3.10"]    # inside 3.10
+    assert as_of(conn, "2026-02-01") == ["3.12"]    # current
+
+
+def test_c3_explanation_names_every_jumped_period(conn):
+    add(conn, "On 2024-01-01 Server C migrated to Python 3.8 in production.", "2024-01-02")
+    _c3_setup(conn, "3.10_estimated")
+    fix = C3_FIX.replace("2025-03-01", "2024-06-01")
+    assert add(conn, fix, "2026-02-01") == "REVIEW/conflict"
+    text = conn.execute("SELECT explanation FROM decisions ORDER BY id DESC LIMIT 1").fetchone()[0]
+    ids = {r["value"]: r["id"] for r in conn.execute("SELECT id, value FROM memories")}
+    assert f"M{ids['3.8']} " in text and f"M{ids['3.9']} " in text       # both jumped periods
+    assert "2024-01-01 to 2025-01-01" in text and "2025-01-01 to 2025-06-01" in text
+
+
+def test_c3_review_actions_are_safe(conn):
+    _c3_setup(conn, "3.10_estimated")
+    add(conn, C3_FIX, "2026-02-01")
+    pid = open_reviews(conn)[0]["id"]
+    before = snapshot(conn)
+    for choice in ("accept_new", "keep_both"):
+        with pytest.raises(UnsafeReviewAction):
+            resolve_review(conn, pid, choice)
+    assert snapshot(conn) == before
+    assert resolve_review(conn, pid, "keep_existing").decision == "REJECT"
+    assert as_of(conn, "2025-04-01") == ["3.9"]
+
+
+# ---------------- Corrections that stay inside the period before remain valid ----------------
+
+@pytest.mark.parametrize("variant", ["all_written", "3.10_estimated"])
+def test_c3_correction_within_the_period_before_still_applies(conn, variant):
+    _c3_setup(conn, variant)
+    fix = C3_FIX.replace("2025-03-01", "2025-09-01")
+    assert add(conn, fix, "2026-02-01") == "MODIFY/date_correction"
+    p310 = conn.execute("SELECT * FROM memories WHERE value = '3.10'").fetchone()
+    assert (p310["valid_from"], p310["valid_to"]) == ("2025-06-01", "2025-09-01")
+    assert as_of(conn, "2025-04-01") == ["3.9"]
+    assert as_of(conn, "2025-08-01") == ["3.10"]
+    assert as_of(conn, "2025-10-01") == ["3.12"]
+
+
+def test_c3_correction_ending_exactly_where_an_earlier_period_ends_is_not_a_jump(conn):
+    """Boundary: 3.9 ends 2025-06-01; moving 3.12 to that date does not overlap 3.9 (C2 then
+    clears 3.10's estimated start, as designed)."""
+    _c3_setup(conn, "3.10_estimated")
+    fix = C3_FIX.replace("2025-03-01", "2025-06-01")
+    assert add(conn, fix, "2026-02-01") == "MODIFY/date_correction"
+    assert as_of(conn, "2025-04-01") == ["3.9"]
+    assert as_of(conn, "2025-06-01") == ["3.12"]
+
+
+# ---------------- Engine-level ----------------
+
+def _hist(id_, start, end, approx=0):
+    return {**CURRENT, "id": id_, "value": f"v{id_}", "valid_from": start, "valid_from_approx": approx,
+            "valid_to": end}
+
+
+@pytest.mark.parametrize("history, expected", [
+    ([_hist(1, "2025-01-01", "2025-06-01"), _hist(2, "2025-06-01", "2026-06-01", approx=1)], "REVIEW/conflict"),
+    ([_hist(1, None, "2025-06-01", approx=1), _hist(2, "2025-06-01", "2026-06-01", approx=1)], "REVIEW/conflict"),
+    ([_hist(1, "2025-01-01", "2025-03-01"), _hist(2, "2025-03-01", "2026-06-01", approx=1)], "MODIFY/date_correction"),
+    ([_hist(1, "2025-01-01", None)], "MODIFY/date_correction"),     # refined row: no end date, ignored
+])
+def test_engine_date_correction_checks_every_past_period(history, expected):
+    d = decide(_date_fix("2025-03-01"), "normal", [CURRENT], [], history=history)
+    assert f"{d.decision}/{d.sub_type}" == expected
+
+
+# ---------------- C3 edge: several past periods share the current start ----------------
+
+def _boundary_setup(conn, same_day_twice=True):
+    """3.9 (estimated), then undated upgrades received the same day: 3.9 and the empty 3.11
+    period both end on 2025-10-23, where 3.12 starts. With same_day_twice=False there is
+    exactly one period before 3.12."""
+    add(conn, "Server C uses Python 3.9 in production.", "2025-01-10")
+    if same_day_twice:
+        add(conn, "Server C was upgraded to Python 3.11 in production.", "2025-10-23")
+    add(conn, "Server C was upgraded to Python 3.12 in production.", "2025-10-23")
+
+
+def _fix_312(day):
+    return f"Correction: Server C's migration to Python 3.12 in production actually happened on {day}."
+
+
+@pytest.mark.parametrize("day", ["2025-06-01", "2026-02-01"], ids=["earlier", "later"])
+def test_several_periods_on_the_boundary_go_to_review(conn, day):
+    _boundary_setup(conn)
+    before = _memories(conn)
+    assert add(conn, _fix_312(day), "2025-11-01") == "REVIEW/conflict"
+    after = _memories(conn)
+    assert {k: after[k] for k in before} == before                 # no period moved or cleared
+    assert not conn.execute("SELECT 1 FROM memory_history WHERE change IN "
+                            "('start_unknown', 'date_corrected')").fetchone()
+    text = conn.execute("SELECT explanation FROM decisions ORDER BY id DESC LIMIT 1").fetchone()[0]
+    assert "2 past periods end on 2025-10-23" in text and "M1 " in text and "M2 " in text
+
+
+@pytest.mark.parametrize("day", ["2025-06-01", "2026-02-01"], ids=["earlier", "later"])
+def test_as_of_after_the_boundary_review_is_rejected(conn, day):
+    _boundary_setup(conn)
+    add(conn, _fix_312(day), "2025-11-01")
+    assert resolve_review(conn, open_reviews(conn)[0]["id"], "keep_existing").decision == "REJECT"
+    for d, expected in [("2025-06-01", ["3.9"]), ("2025-10-22", ["3.9"]), ("2025-10-23", ["3.12"]),
+                        ("2025-12-01", ["3.12"]), ("2026-03-01", ["3.12"])]:
+        assert as_of(conn, d) == expected, d
+
+
+def test_boundary_review_actions_stay_safe(conn):
+    """Earlier move: Accept new / Keep both are refused. (Later move accepted: see next test.)"""
+    _boundary_setup(conn)
+    add(conn, _fix_312("2025-06-01"), "2025-11-01")
+    pid = open_reviews(conn)[0]["id"]
+    before = snapshot(conn)
+    for choice in ("accept_new", "keep_both"):
+        with pytest.raises(UnsafeReviewAction):
+            resolve_review(conn, pid, choice)
+    assert snapshot(conn) == before
+
+
+def test_boundary_later_move_accepted_by_a_reviewer_keeps_one_value(conn):
+    """Accepting the later date ends 3.12's old row where the new one starts; nothing overlaps."""
+    _boundary_setup(conn)
+    add(conn, _fix_312("2026-02-01"), "2025-11-01")
+    resolve_review(conn, open_reviews(conn)[0]["id"], "accept_new")
+    assert as_of(conn, "2025-10-22") == ["3.9"]
+    assert as_of(conn, "2025-12-01") == ["3.12"]
+    assert as_of(conn, "2026-03-01") == ["3.12"]
+
+
+@pytest.mark.parametrize("day, prev_end", [("2025-06-01", "2025-06-01"), ("2026-02-01", "2026-02-01")],
+                         ids=["earlier", "later"])
+def test_exactly_one_period_before_still_corrects(conn, day, prev_end):
+    _boundary_setup(conn, same_day_twice=False)
+    assert add(conn, _fix_312(day), "2025-11-01") == "MODIFY/date_correction"
+    p39 = conn.execute("SELECT * FROM memories WHERE value = '3.9'").fetchone()
+    assert (p39["valid_from"], p39["valid_to"]) == ("2025-01-10", prev_end)
+    assert as_of(conn, "2025-03-01") == ["3.9"]
+    assert as_of(conn, "2026-03-01") == ["3.12"]
+
+
+@pytest.mark.parametrize("history, expected", [
+    ([_hist(1, "2025-01-01", "2026-06-01", approx=1), _hist(2, "2026-06-01", "2026-06-01", approx=1)],
+     "REVIEW/conflict"),
+    ([_hist(1, "2025-01-01", "2026-06-01", approx=1)], "MODIFY/date_correction"),
+    ([_hist(1, "2025-01-01", "2026-06-01", approx=1), _hist(2, "2025-01-01", None)],   # refined row ignored
+     "MODIFY/date_correction"),
+])
+def test_engine_counts_periods_on_the_boundary(history, expected):
+    for day in ("2025-03-01", "2026-09-01"):
+        d = decide(_date_fix(day), "normal", [CURRENT], [], history=history)
+        assert f"{d.decision}/{d.sub_type}" == expected, day

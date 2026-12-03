@@ -25,6 +25,9 @@ The rules are checked IN ORDER. The first rule that matches decides.
   9. Something IS stored for the same entity+attribute+scope:
         multi-valued attribute, new value            -> COEXIST (multi_value)
         same value, correction with a new date       -> MODIFY  (date_correction)
+          several past periods end where it starts   -> REVIEW  (conflict)
+          new date jumps over an earlier past period -> REVIEW  (conflict)
+          exact start of the period before is cut    -> REVIEW  (conflict)
         same value                                   -> MODIFY  (reinforce)
         more specific value (3.12 -> 3.12.4)         -> MODIFY  (refine)
         explicit correction                          -> REPLACE (correction)
@@ -214,6 +217,33 @@ def decide(claim: Claim, source_trust: str, same_scope: list, other_scopes: list
         match = same_value_rows[0]
         if (claim.claim_type == "correction" and not claim.valid_from_approx
                 and claim.valid_from != match["valid_from"]):
+            # Applying the correction moves the end of EVERY past period that ends where the current
+            # one starts (memory.apply_decision). Only one of them can really be the period just before;
+            # if several share that boundary, MemoryMesh cannot tell which, so a human must decide.
+            boundary = sorted((r for r in history if r["valid_to"] and r["valid_to"] == match["valid_from"]),
+                              key=lambda r: (r["valid_from"] or "", r["id"]))
+            if len(boundary) > 1:
+                periods = "; ".join(f"{_describe(r)}, valid {r['valid_from'] or 'from an unknown date'} "
+                                    f"to {r['valid_to']}" for r in boundary)
+                return Decision("REVIEW", "conflict", match["id"],
+                                f"The text moves the start of {_describe(match)} from {match['valid_from']} to "
+                                f"{claim.valid_from}.{signal_note} But {len(boundary)} past periods end on "
+                                f"{match['valid_from']}: {periods}. MemoryMesh cannot tell which one came just "
+                                "before, so it will not move them automatically; a human must decide.")
+            # Any OTHER past period still running on the corrected date would be jumped over and
+            # overlapped. Only the period just before (ending where the current one starts) is adjusted.
+            jumped = sorted((r for r in history
+                             if r["valid_to"] and r["valid_to"] > claim.valid_from
+                             and r["valid_to"] != match["valid_from"]),
+                            key=lambda r: (r["valid_from"] or "", r["id"]))
+            if jumped:
+                periods = "; ".join(f"{_describe(r)}, valid {r['valid_from'] or 'from an unknown date'} "
+                                    f"to {r['valid_to']}" for r in jumped)
+                return Decision("REVIEW", "conflict", match["id"],
+                                f"The text moves the start of {_describe(match)} from {match['valid_from']} to "
+                                f"{claim.valid_from}.{signal_note} That would jump over past periods that "
+                                f"were still running on {claim.valid_from}: {periods}. MemoryMesh will not "
+                                "rewrite them automatically, so a human must decide.")
             # The value before it ends where it starts, so it would now end on the corrected date.
             # An EXACT start on or after that date would leave an empty or reversed period: a human
             # must decide. (An estimated start there is cleared to unknown when the correction is applied.)
