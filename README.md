@@ -111,10 +111,30 @@ bundled with Streamlit, so nothing is downloaded and the app looks the same offl
 
 ### Supported attributes
 
-`normalize.py` defines: Python version, database host, operating system, owner, deadline, location,
-diet, libraries used (multi-valued) and one-off events. The AI extractor may also create other
-attributes. The rule-based extractor only understands Python version (including "upgraded from
-Python X to Y"), database host, diet, deadline, owner and simple events.
+`normalize.py` defines: Python version, Node.js version, database host, operating system, owner,
+deadline, location, diet, libraries used (multi-valued) and one-off events. The AI extractor may also
+create other attributes. The rule-based extractor only understands Python version, Node.js version,
+database host, diet, deadline, owner and simple events.
+
+### Python and Node.js versions
+
+Python versions (`python_version`) and Node.js versions (`nodejs_version`) are separate attributes:
+they are stored, compared and answered independently, so a statement about one can never replace,
+refine or end a memory of the other. One sentence can give both ("Server Q uses Python 3.12 and
+Node.js 22"), and each becomes its own memory. Questions are answered from the matching attribute
+only: "What Node.js version does Server Q use in staging?" returns the Node.js memory, and "What
+Python version does Server Q use in staging?" returns the Python memory.
+
+| | Python | Node.js |
+| --- | --- | --- |
+| Recognised names | "Python" | "Node.js", "NodeJS" or "node js" (a bare "Node" is deliberately not read as Node.js: "node 3 of the cluster" is not a version) |
+| Version forms | dotted versions: "Python 3.12", "Python version 3.12.4" | a major version alone or dotted, with an optional `v`: "Node.js 22", "NodeJS v20", "Node.js version 22.4.1" |
+| Upgrades ("from X to Y") | "upgraded from Python 3.12 to 3.13" stores **3.13** | "upgraded from Node.js 20 to 22" stores **22** |
+| Comparison | by version number: 3.12 → 3.12.4 is a refinement (MODIFY) | the same: "Node.js 22", "v22" and "22" are one value; 22 → 22.4.1 is a refinement |
+
+If the AI extractor names the attribute `node`, `nodejs`, `node_version` or `node_js_version`, it is
+stored as `nodejs_version`. A generic name such as `runtime_version` is kept as its own attribute and
+is never treated as a Python version.
 
 ## 4. Temporal memory and questions
 
@@ -371,10 +391,11 @@ python -m pytest                             # the full test suite
 python -m pytest tests\test_engine.py -q     # a single test file
 ```
 
-On 2026-12-03 the suite had **508 tests, all passing**. The tests never touch your databases: they use
+On 2026-12-03 the suite had **568 tests, all passing**. The tests never touch your databases: they use
 in-memory databases or temporary files, and every AI call is mocked, so no API key or internet
 connection is needed. They cover the decision engine, date handling and corrections, review safety,
-retrieval (current, as-of, known-at, history and "ever" questions), unknown-entity refusals, malformed
+Python and Node.js version extraction (kept independent of each other), retrieval (current, as-of,
+known-at, history and "ever" questions), unknown-entity refusals, malformed
 AI output, AI introductions, demo isolation, the reset/replay confirmations, the impact preview
 (including stale previews and saving once only), evidence, every page of the app, and the Light and
 Dark themes (including text contrast).
@@ -435,9 +456,11 @@ memorymesh/                    project folder
   periods are stored per day, so two changes on the same day cannot be ordered within that day.
 - **Keep both** on *Things to review* can leave two values active for the same entity, attribute and
   environment. This is deliberate (both are confirmed true), so an as-of answer can list both.
-- **The rule-based extractor** only understands simple sentences about Python version, database host,
-  diet, deadline, owner and simple events. For version changes it understands "from X to Y", but not
-  "replaced X with Y" or "X → Y" (it takes the first version mentioned).
+- **The rule-based extractor** only understands simple sentences about Python version, Node.js
+  version, database host, diet, deadline, owner and simple events. For version changes it understands
+  "from X to Y", but not "replaced X with Y" or "X → Y" (it takes the first version mentioned). It
+  does not read a Python major version alone ("Python 3"), a bare "Node 22", or other technologies
+  (for example Java, PostgreSQL or Ubuntu versions).
 - **Entity matching** ignores case, spaces, hyphens and underscores ("Server-A" = "server a"), but has
   no aliases: it does not know that "the prod box" means "Server A".
 - **Unknown-name detection is a heuristic.** Typed names ("Server Z"), a capitalised name opening a
@@ -446,6 +469,8 @@ memorymesh/                    project folder
   and refused, and lowercase personal names ("is bob vegetarian?") are not detected.
 - **Questions name one entity at a time.** If a question names two known entities, only the first is
   answered. "Previously" questions are answered with the current value.
+- **Questions ask about one attribute at a time.** A question that mentions both Python and Node.js is
+  answered as a Python question. Questions recognise Node.js by "Node.js" or "NodeJS".
 - **"Ever" questions** recognise values that contain a digit (3.12, db-01, 10.0.0.5); for other values
   the answer lists the recorded values without a Yes or No.
 - **Previews are strict.** Any save or review after a preview makes that preview stale, even if it was

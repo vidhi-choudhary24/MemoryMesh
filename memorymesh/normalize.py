@@ -12,6 +12,8 @@ import re
 #   kind = event      -> something that happened once
 ATTRIBUTES = {
     "python_version": {"label": "Python version", "kind": "single", "keywords": ["python"]},
+    # Only the full names: a bare "node" is also an ordinary word ("node 3 of the cluster")
+    "nodejs_version": {"label": "Node.js version", "kind": "single", "keywords": ["node.js", "nodejs"]},
     "database_host": {"label": "Database host", "kind": "single",
                       "keywords": ["database host", "db host", "database server", "database"]},
     "os_version": {"label": "Operating system", "kind": "single",
@@ -29,7 +31,12 @@ ATTRIBUTES = {
 ATTRIBUTE_SYNONYMS = {
     "python": "python_version",
     "python_ver": "python_version",
-    "runtime_version": "python_version",
+    # No generic names such as "runtime_version": Node.js 22 must never become a Python version
+    "node": "nodejs_version",
+    "nodejs": "nodejs_version",
+    "node_js": "nodejs_version",
+    "node_version": "nodejs_version",
+    "node_js_version": "nodejs_version",
     "db_host": "database_host",
     "database": "database_host",
     "database_server": "database_host",
@@ -95,14 +102,14 @@ DATE_VALUED = {"deadline"}
 
 
 def value_key(attribute: str, value: str) -> str:
-    """The comparable form of a value: 'Python 3.12' -> '3.12', 'DB-01.' -> 'db-01'."""
+    """The comparable form of a value: 'Python 3.12' -> '3.12', 'Node.js v22' -> '22', 'DB-01.' -> 'db-01'."""
     text = str(value or "").strip()
     if attribute in DATE_VALUED:
         from .signals import parse_dates   # local import avoids a circular import
         dates = parse_dates(text, "2000-01-01")
         if dates:
             return dates[0]
-    if attribute in ("python_version", "os_version"):
+    if attribute in ("python_version", "nodejs_version", "os_version"):
         match = re.search(r"\d+(?:\.\d+)*", text)
         if match:
             return match.group(0)

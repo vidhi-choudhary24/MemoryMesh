@@ -116,10 +116,24 @@ DB_HOST_PATTERN = re.compile(
 # Without this, the first "python X" in the sentence (the OLD version) was taken as the new value.
 # 'python' must come right after 'from', or earlier in the same clause (no full stop in between).
 _VERSION = r"(\d+(?:\.\d+)+)"
+# Node.js, by its full name only: "Node.js", "NodeJS" or "node js". A bare "node" is an ordinary word
+# ("node 3 of the cluster"), so "Node 22" is deliberately not read as a version.
+_NODE = r"\bnode(?:\.js|js|\s+js)\b"
+# Between a runtime's name and 'from', the other runtime's name must not appear: in "keeps Python, but
+# NodeJS went from 20.1 to 22.3" the change belongs to Node.js, never to Python (and the reverse).
+_NOT_NODE = r"(?:(?!" + _NODE + r")[^.])*?"
+_NOT_PYTHON = r"(?:(?!\bpython\b)[^.])*?"
 PYTHON_CHANGE_PATTERN = re.compile(
-    r"(?:\bfrom\s+python\s*|python\b[^.]*?\bfrom\s+(?:python\s*)?)(?:version\s*)?" + _VERSION
+    r"(?:\bfrom\s+python\s*|python\b" + _NOT_NODE + r"\bfrom\s+(?:python\s*)?)(?:version\s*)?" + _VERSION
     + r"\s+to\s+(?:python\s*)?(?:version\s*)?" + _VERSION + r"(?![\d.]*\d)")
 PYTHON_PATTERN = re.compile(r"python\s*(?:version\s*)?" + _VERSION)
+
+# Node.js versions are often written as a major number alone ("Node.js 22") and may start with 'v'.
+_NODE_VERSION = r"v?(\d+(?:\.\d+)*)(?![\d.]*\d)"
+NODE_CHANGE_PATTERN = re.compile(
+    r"(?:\bfrom\s+" + _NODE + r"\s*|" + _NODE + _NOT_PYTHON + r"\bfrom\s+(?:" + _NODE + r"\s*)?)"
+    r"(?:version\s*)?" + _NODE_VERSION + r"\s+to\s+(?:" + _NODE + r"\s*)?(?:version\s*)?" + _NODE_VERSION)
+NODE_PATTERN = re.compile(_NODE + r"\s*(?:version\s*)?" + _NODE_VERSION)
 
 
 def extract_with_rules(text: str, known_entities: list) -> list:
@@ -141,6 +155,12 @@ def extract_with_rules(text: str, known_entities: list) -> list:
     if change or python:
         claims.append({"entity": entity, "attribute": "python_version",
                        "value": change.group(2) if change else python.group(1),
+                       "scope": scope, "valid_from": valid_from})
+    node_change = NODE_CHANGE_PATTERN.search(lowered)
+    node = NODE_PATTERN.search(lowered)
+    if node_change or node:
+        claims.append({"entity": entity, "attribute": "nodejs_version",
+                       "value": node_change.group(2) if node_change else node.group(1),
                        "scope": scope, "valid_from": valid_from})
     db_host = DB_HOST_PATTERN.search(lowered)
     if db_host:
