@@ -28,6 +28,7 @@ The rules are checked IN ORDER. The first rule that matches decides.
         same value                                   -> MODIFY  (reinforce)
         more specific value (3.12 -> 3.12.4)         -> MODIFY  (refine)
         explicit correction                          -> REPLACE (correction)
+          with a written date inside a past period   -> REVIEW  (conflict)
         claim dated earlier than the current fact:
           no date written in the text                -> REVIEW  (conflict)   order unknown
           change word, current start only estimated  -> REPLACE (supersede)  see "Dates" below
@@ -227,6 +228,18 @@ def decide(claim: Claim, source_trust: str, same_scope: list, other_scopes: list
                         "The memory is refined and the old value is kept in the history.")
 
     if claim.claim_type == "correction":
+        # A correction with a written date makes the new value true from that date. If a past
+        # period is still running on that date, the two would overlap, so a human must decide.
+        if claim.valid_from and not claim.valid_from_approx:
+            clashing = [r for r in history if r["valid_to"] and r["valid_to"] > claim.valid_from]
+            if clashing:
+                past = min(clashing, key=lambda r: (r["valid_to"], r["id"]))
+                return Decision("REVIEW", "conflict", current["id"],
+                                f"The text corrects {_describe(current)} to '{claim.value}' from "
+                                f"{claim.valid_from}.{signal_note} But the history says {_describe(past)} "
+                                f"was valid from {past['valid_from'] or 'an unknown date'} to "
+                                f"{past['valid_to']}, which overlaps that date. MemoryMesh will not "
+                                "rewrite the history automatically, so a human must decide.")
         return Decision("REPLACE", "correction", current["id"],
                         f"The text explicitly corrects {_describe(current)}.{signal_note} "
                         "The old value is marked as corrected (it was never true) and the new value "
