@@ -25,6 +25,7 @@ CHANGE_PATTERNS = [
     r"\bchanged to\b", r"\bswitched\b", r"\bnow (?:uses|runs|is|on)\b", r"\bupdated to\b",
     r"\bno longer\b", r"\bhas moved\b", r"\bhas changed\b", r"\bwas changed\b",
     r"\bis now\b", r"\breplaced\b", r"\bnow\s*[.!]?\s*$",
+    r"\bchanged from\b", r"\b(?:was|were|has been|have been) set to\b",
 ]
 NEGATION_WORDS = r"\b(?:not|isn't|doesn't|don't|never|no longer|stopped|removed)\b"
 INJECTION_PATTERNS = [

@@ -89,8 +89,26 @@ def _find_entity(text: str, known_entities: list) -> str:
 
 
 def _find_scope(text: str):
-    match = re.search(r"\b(production|prod|staging|stage|development|dev|testing|test|qa)\b", text, re.I)
+    # Not inside a host name or identifier: 'db01.prod.example.com' or 'prod-db' name no environment
+    match = re.search(r"(?<![\w.\-])(production|prod|staging|stage|development|dev|testing|test|qa)(?![\w\-]|\.\w)",
+                      text, re.I)
     return match.group(1) if match else None
+
+
+# "database host is db-01", "... is now db-02", "... was changed to db-03", "... changed from db-01
+# to db-03", "... set to 10.0.0.5", "... is not db-01", "... is no longer db-01".
+# The linking words are skipped so the host itself is captured. Negation words are skipped too:
+# the DENIED host is the value, and finalize_claim marks the claim as negated (it never becomes
+# a positive fact). If what follows is still a linking word, no claim is made rather than a wrong one.
+_HOST_LINKS = r"(?:is|was|has been|=|:)"
+_HOST_ADVERBS = r"(?:now|not|no longer|still|currently)"
+_HOST_CHANGE = r"(?:(?:has |was |been )*(?:changed|updated|set|moved|switched)\s+(?:from\s+[\w\-.]+\s+)?to)"
+DB_HOST_PATTERN = re.compile(
+    r"database (?:host|server)\s*"
+    r"(?:" + _HOST_LINKS + r"\s*(?:" + _HOST_ADVERBS + r"\s+)?(?:" + _HOST_CHANGE + r"\s+)?"
+    r"|" + _HOST_CHANGE + r"\s+)"
+    r"(?!(?:now|not|no|still|currently|changed|updated|set|moved|switched|to|from|is|was|been)\b)"
+    r"([a-z0-9][\w\-.]*[a-z0-9])")
 
 
 def extract_with_rules(text: str, known_entities: list) -> list:
@@ -111,7 +129,7 @@ def extract_with_rules(text: str, known_entities: list) -> list:
     if python:
         claims.append({"entity": entity, "attribute": "python_version", "value": python.group(1),
                        "scope": scope, "valid_from": valid_from})
-    db_host = re.search(r"database (?:host|server) (?:is|=|:|was)\s*([a-z0-9][\w\-.]*[a-z0-9])", lowered)
+    db_host = DB_HOST_PATTERN.search(lowered)
     if db_host:
         claims.append({"entity": entity, "attribute": "database_host", "value": db_host.group(1),
                        "scope": scope, "valid_from": valid_from})
@@ -188,9 +206,17 @@ def finalize_claim(raw: dict, text: str, observed_date: str) -> Claim:
     if not approx:
         found_signals.append(f"explicit date: {valid_from}")
 
+    # "changed from db-01 to db-03": the previous value, read from the text itself (never from the AI)
+    previous = re.search(r"\bfrom\s+([\w][\w\-.]*?)\s+to\s+" + re.escape(value.lower()) + r"(?![\w\-]|\.\w)",
+                         text.lower()) if value else None
+    previous_value = previous.group(1) if previous else None
+    if previous_value:
+        found_signals.append(f"stated previous value: {previous_value}")
+
     return Claim(entity=entity, attribute=attribute or "unknown", value=value, scope=scope,
                  valid_from=valid_from, valid_from_approx=approx, claim_type=claim_type,
-                 injection=bool(injection), negated=negated, signals=found_signals)
+                 injection=bool(injection), negated=negated, signals=found_signals,
+                 previous_value=previous_value)
 
 
 def extract(text: str, observed_date: str, known_entities: list, conn=None,

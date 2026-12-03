@@ -20,6 +20,7 @@ class Claim:
     injection: bool = False               # text tried to give the system instructions
     negated: bool = False                 # text says the value is NOT true
     signals: list = field(default_factory=list)  # human-readable notes on what was detected
+    previous_value: Optional[str] = None  # "changed FROM db-01 to db-03": the value the text says it replaced
 
 
 @dataclass

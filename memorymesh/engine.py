@@ -29,6 +29,7 @@ The rules are checked IN ORDER. The first rule that matches decides.
           new date jumps over an earlier past period -> REVIEW  (conflict)
           exact start of the period before is cut    -> REVIEW  (conflict)
         same value                                   -> MODIFY  (reinforce)
+        "changed from X" but X is not the stored one -> REVIEW  (conflict)
         more specific value (3.12 -> 3.12.4)         -> MODIFY  (refine)
         explicit correction                          -> REPLACE (correction)
           with a written date inside a past period   -> REVIEW  (conflict)
@@ -264,6 +265,40 @@ def decide(claim: Claim, source_trust: str, same_scope: list, other_scopes: list
         return Decision("MODIFY", "reinforce", match["id"],
                         f"Same fact as {_describe(match)}. No new memory is created; this source is "
                         "added as extra evidence.")
+
+    # "changed from X to Y": X must be the value memory holds just before the change. Nothing is
+    # replaced or split automatically when the text and memory disagree, or when it cannot be checked.
+    if claim.previous_value:
+        stated = value_key(claim.attribute, claim.previous_value)
+        said = f"The text says the value changed from '{claim.previous_value}' to '{claim.value}'"
+        if not (claim.valid_from and current["valid_from"] and claim.valid_from < current["valid_from"]):
+            # An ordinary update: X must be the current value
+            if stated != value_key(current["attribute"], current["value"]):
+                return Decision("REVIEW", "conflict", current["id"],
+                                f"{said}, but memory holds {_describe(current)}.{signal_note} The stated previous "
+                                "value does not match the stored value, so nothing is replaced automatically; "
+                                "a human must decide.")
+        else:
+            # Dated before the current value: X must be the value of the ONE past period that covers that
+            # date. A period counts only if its start is known and on or before the date.
+            day = claim.valid_from
+            covering = [r for r in history
+                        if r["valid_to"] and r["valid_from"] and r["valid_from"] <= day < r["valid_to"]]
+            if claim.valid_from_approx or len(covering) != 1:
+                reason = ("the date is not written in the text" if claim.valid_from_approx else
+                          f"memory has no single past period with a known start that covers {day}")
+                return Decision("REVIEW", "conflict", current["id"],
+                                f"{said} on {day}, which is before {_describe(current)} (from "
+                                f"{current['valid_from']}).{signal_note} The value on {day} cannot be safely "
+                                f"verified ({reason}), so the stated previous value is not checked and nothing "
+                                "is changed automatically; a human must decide.")
+            past = covering[0]
+            if stated != value_key(past["attribute"], past["value"]):
+                return Decision("REVIEW", "conflict", past["id"],
+                                f"{said} on {day}, but on that date memory holds {_describe(past)}, valid "
+                                f"{past['valid_from']} to {past['valid_to']}.{signal_note} The stated previous "
+                                "value does not match, so the history is not changed automatically; "
+                                "a human must decide.")
 
     if is_more_specific(new_key, value_key(current["attribute"], current["value"])):
         return Decision("MODIFY", "refine", current["id"],
