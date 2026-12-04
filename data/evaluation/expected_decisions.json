@@ -1,0 +1,949 @@
+{
+  "dataset": "MemoryMesh evaluation dataset",
+  "version": "1.0",
+  "synthetic": true,
+  "note": "Fictional entities and sources. Evaluation data, not training data.",
+  "expected_decisions": [
+    {
+      "decision_id": "D-S01-01",
+      "scenario_id": "S01",
+      "step_id": "S01-01",
+      "outcomes": [
+        {
+          "entity": "Server Orion",
+          "attribute": "python_version",
+          "scope": "production",
+          "value": "3.11",
+          "decision": "COEXIST",
+          "sub_type": "new_fact",
+          "previous_value": null,
+          "current_value": "3.11",
+          "memory_status": "active"
+        }
+      ],
+      "rationale": "Nothing is stored for Server Orion yet: a new fact is created (COEXIST/new_fact)."
+    },
+    {
+      "decision_id": "D-S01-02",
+      "scenario_id": "S01",
+      "step_id": "S01-02",
+      "outcomes": [
+        {
+          "entity": "Server Vega",
+          "attribute": "python_version",
+          "scope": "production",
+          "value": "3.11",
+          "decision": "COEXIST",
+          "sub_type": "different_entity",
+          "previous_value": null,
+          "current_value": "3.11",
+          "memory_status": "active"
+        }
+      ],
+      "rationale": "Another entity already has a Python version, but facts never compete across entities: stored alongside (COEXIST/different_entity)."
+    },
+    {
+      "decision_id": "D-S01-03",
+      "scenario_id": "S01",
+      "step_id": "S01-03",
+      "outcomes": [
+        {
+          "entity": "Maya",
+          "attribute": "diet",
+          "scope": "general",
+          "value": "vegetarian",
+          "decision": "COEXIST",
+          "sub_type": "new_fact",
+          "previous_value": null,
+          "current_value": "vegetarian",
+          "memory_status": "active"
+        }
+      ],
+      "rationale": "A personal preference about a new person is stored as a new fact."
+    },
+    {
+      "decision_id": "D-S02-01",
+      "scenario_id": "S02",
+      "step_id": "S02-01",
+      "outcomes": [
+        {
+          "entity": "Service Atlas",
+          "attribute": "database_host",
+          "scope": "general",
+          "value": "db-atlas-01",
+          "decision": "COEXIST",
+          "sub_type": "new_fact",
+          "previous_value": null,
+          "current_value": "db-atlas-01",
+          "memory_status": "active"
+        }
+      ],
+      "rationale": "First database host for Service Atlas: new fact."
+    },
+    {
+      "decision_id": "D-S02-02",
+      "scenario_id": "S02",
+      "step_id": "S02-02",
+      "outcomes": [
+        {
+          "entity": "Service Atlas",
+          "attribute": "database_host",
+          "scope": "general",
+          "value": "db-atlas-02",
+          "decision": "REVIEW",
+          "sub_type": "conflict",
+          "previous_value": "db-atlas-01",
+          "current_value": "db-atlas-01",
+          "memory_status": "pending_review"
+        }
+      ],
+      "rationale": "Different value, same entity and scope, no change word, correction or date: a genuine contradiction. Held for review; db-atlas-01 stays the active value (REVIEW/conflict)."
+    },
+    {
+      "decision_id": "D-S03-01",
+      "scenario_id": "S03",
+      "step_id": "S03-01",
+      "outcomes": [
+        {
+          "entity": "Server Lyra",
+          "attribute": "python_version",
+          "scope": "production",
+          "value": "3.10",
+          "decision": "COEXIST",
+          "sub_type": "new_fact",
+          "previous_value": null,
+          "current_value": "3.10",
+          "memory_status": "active"
+        }
+      ],
+      "rationale": "First Python version for Server Lyra."
+    },
+    {
+      "decision_id": "D-S03-02",
+      "scenario_id": "S03",
+      "step_id": "S03-02",
+      "outcomes": [
+        {
+          "entity": "Server Lyra",
+          "attribute": "python_version",
+          "scope": "production",
+          "value": "3.12",
+          "decision": "REPLACE",
+          "sub_type": "supersede",
+          "previous_value": "3.10",
+          "current_value": "3.12",
+          "memory_status": "active"
+        }
+      ],
+      "rationale": "A change word ('migrated') and a written date later than the current value's start: 3.12 replaces 3.10 from 2026-03-01 and 3.10 becomes history (REPLACE/supersede)."
+    },
+    {
+      "decision_id": "D-S03-03",
+      "scenario_id": "S03",
+      "step_id": "S03-03",
+      "outcomes": [
+        {
+          "entity": "Service Rigel",
+          "attribute": "database_host",
+          "scope": "general",
+          "value": "db-rigel-01",
+          "decision": "COEXIST",
+          "sub_type": "new_fact",
+          "previous_value": null,
+          "current_value": "db-rigel-01",
+          "memory_status": "active"
+        }
+      ],
+      "rationale": "First database host for Service Rigel."
+    },
+    {
+      "decision_id": "D-S03-04",
+      "scenario_id": "S03",
+      "step_id": "S03-04",
+      "outcomes": [
+        {
+          "entity": "Service Rigel",
+          "attribute": "database_host",
+          "scope": "general",
+          "value": "db-rigel-02",
+          "decision": "REVIEW",
+          "sub_type": "conflict",
+          "previous_value": "db-rigel-01",
+          "current_value": "db-rigel-01",
+          "memory_status": "pending_review"
+        }
+      ],
+      "rationale": "Undated contradiction: held for review."
+    },
+    {
+      "decision_id": "D-S03-05",
+      "scenario_id": "S03",
+      "step_id": "S03-05",
+      "outcomes": [
+        {
+          "entity": "Service Rigel",
+          "attribute": "database_host",
+          "scope": "general",
+          "value": "db-rigel-02",
+          "decision": "REPLACE",
+          "sub_type": "human_accept",
+          "previous_value": "db-rigel-01",
+          "current_value": "db-rigel-02",
+          "memory_status": "active"
+        }
+      ],
+      "rationale": "A reviewer accepts the new claim: db-rigel-02 becomes active and db-rigel-01 becomes history (REPLACE/human_accept)."
+    },
+    {
+      "decision_id": "D-S04-01",
+      "scenario_id": "S04",
+      "step_id": "S04-01",
+      "outcomes": [
+        {
+          "entity": "Server Cygnus",
+          "attribute": "python_version",
+          "scope": "production",
+          "value": "3.11",
+          "decision": "COEXIST",
+          "sub_type": "new_fact",
+          "previous_value": null,
+          "current_value": "3.11",
+          "memory_status": "active"
+        }
+      ],
+      "rationale": "First Python version for Server Cygnus."
+    },
+    {
+      "decision_id": "D-S04-02",
+      "scenario_id": "S04",
+      "step_id": "S04-02",
+      "outcomes": [
+        {
+          "entity": "Server Cygnus",
+          "attribute": "python_version",
+          "scope": "production",
+          "value": "3.11",
+          "decision": "MODIFY",
+          "sub_type": "reinforce",
+          "previous_value": "3.11",
+          "current_value": "3.11",
+          "memory_status": "active"
+        }
+      ],
+      "rationale": "Same value from a second source: the existing memory gains supporting evidence (MODIFY/reinforce)."
+    },
+    {
+      "decision_id": "D-S04-03",
+      "scenario_id": "S04",
+      "step_id": "S04-03",
+      "outcomes": [
+        {
+          "entity": "Server Cygnus",
+          "attribute": "python_version",
+          "scope": "production",
+          "value": "3.11.7",
+          "decision": "MODIFY",
+          "sub_type": "refine",
+          "previous_value": "3.11",
+          "current_value": "3.11.7",
+          "memory_status": "active"
+        }
+      ],
+      "rationale": "3.11.7 is a more specific form of 3.11, not a contradiction (MODIFY/refine)."
+    },
+    {
+      "decision_id": "D-S05-01",
+      "scenario_id": "S05",
+      "step_id": "S05-01",
+      "outcomes": [
+        {
+          "entity": "Server Altair",
+          "attribute": "python_version",
+          "scope": "production",
+          "value": "3.12",
+          "decision": "COEXIST",
+          "sub_type": "new_fact",
+          "previous_value": null,
+          "current_value": "3.12",
+          "memory_status": "active"
+        }
+      ],
+      "rationale": "First fact for Server Altair (production)."
+    },
+    {
+      "decision_id": "D-S05-02",
+      "scenario_id": "S05",
+      "step_id": "S05-02",
+      "outcomes": [
+        {
+          "entity": "Server Altair",
+          "attribute": "python_version",
+          "scope": "staging",
+          "value": "3.10",
+          "decision": "COEXIST",
+          "sub_type": "different_scope",
+          "previous_value": null,
+          "current_value": "3.10",
+          "memory_status": "active"
+        }
+      ],
+      "rationale": "Staging is a different scope: stored alongside production (COEXIST/different_scope)."
+    },
+    {
+      "decision_id": "D-S05-03",
+      "scenario_id": "S05",
+      "step_id": "S05-03",
+      "outcomes": [
+        {
+          "entity": "Server Altair",
+          "attribute": "python_version",
+          "scope": "development",
+          "value": "3.13",
+          "decision": "COEXIST",
+          "sub_type": "different_scope",
+          "previous_value": null,
+          "current_value": "3.13",
+          "memory_status": "active"
+        }
+      ],
+      "rationale": "Development is a third scope: stored alongside the others."
+    },
+    {
+      "decision_id": "D-S06-01",
+      "scenario_id": "S06",
+      "step_id": "S06-01",
+      "outcomes": [
+        {
+          "entity": "Server Draco",
+          "attribute": "python_version",
+          "scope": "production",
+          "value": "3.9",
+          "decision": "COEXIST",
+          "sub_type": "new_fact",
+          "previous_value": null,
+          "current_value": "3.9",
+          "memory_status": "active"
+        }
+      ],
+      "rationale": "First fact, with an exact start date written in the text."
+    },
+    {
+      "decision_id": "D-S06-02",
+      "scenario_id": "S06",
+      "step_id": "S06-02",
+      "outcomes": [
+        {
+          "entity": "Server Draco",
+          "attribute": "python_version",
+          "scope": "production",
+          "value": "3.11",
+          "decision": "REPLACE",
+          "sub_type": "supersede",
+          "previous_value": "3.9",
+          "current_value": "3.11",
+          "memory_status": "active"
+        }
+      ],
+      "rationale": "Dated migration after the current start: 3.9 is valid 2025-01-15 → 2026-02-01, 3.11 from 2026-02-01 (REPLACE/supersede)."
+    },
+    {
+      "decision_id": "D-S06-03",
+      "scenario_id": "S06",
+      "step_id": "S06-03",
+      "outcomes": [
+        {
+          "entity": "Server Draco",
+          "attribute": "python_version",
+          "scope": "production",
+          "value": "3.8",
+          "decision": "COEXIST",
+          "sub_type": "historical",
+          "previous_value": "3.11",
+          "current_value": "3.11",
+          "memory_status": "historical"
+        }
+      ],
+      "rationale": "An exact date before every known period: stored as past history, ending where the next known period starts; the current value is untouched (COEXIST/historical)."
+    },
+    {
+      "decision_id": "D-S07-01",
+      "scenario_id": "S07",
+      "step_id": "S07-01",
+      "outcomes": [
+        {
+          "entity": "Server Pyxis",
+          "attribute": "python_version",
+          "scope": "production",
+          "value": "3.10",
+          "decision": "COEXIST",
+          "sub_type": "new_fact",
+          "previous_value": null,
+          "current_value": "3.10",
+          "memory_status": "active"
+        }
+      ],
+      "rationale": "First fact; no date in the text, so its start is estimated from the date received."
+    },
+    {
+      "decision_id": "D-S07-02",
+      "scenario_id": "S07",
+      "step_id": "S07-02",
+      "outcomes": [
+        {
+          "entity": "Server Pyxis",
+          "attribute": "python_version",
+          "scope": "production",
+          "value": "3.12",
+          "decision": "REPLACE",
+          "sub_type": "supersede",
+          "previous_value": "3.10",
+          "current_value": "3.12",
+          "memory_status": "active"
+        }
+      ],
+      "rationale": "Dated migration: 3.12 from 2026-03-01."
+    },
+    {
+      "decision_id": "D-S07-03",
+      "scenario_id": "S07",
+      "step_id": "S07-03",
+      "outcomes": [
+        {
+          "entity": "Server Pyxis",
+          "attribute": "python_version",
+          "scope": "production",
+          "value": "3.12",
+          "decision": "MODIFY",
+          "sub_type": "date_correction",
+          "previous_value": "3.12",
+          "current_value": "3.12",
+          "memory_status": "active"
+        }
+      ],
+      "rationale": "Same value, a correction word and an exact date: the start of 3.12 moves to 2026-02-20 and 3.10 now ends there (MODIFY/date_correction)."
+    },
+    {
+      "decision_id": "D-S07-04",
+      "scenario_id": "S07",
+      "step_id": "S07-04",
+      "outcomes": [
+        {
+          "entity": "Server Carina",
+          "attribute": "python_version",
+          "scope": "production",
+          "value": "3.8",
+          "decision": "COEXIST",
+          "sub_type": "different_entity",
+          "previous_value": null,
+          "current_value": "3.8",
+          "memory_status": "active"
+        }
+      ],
+      "rationale": "A second entity in the same memory: its first fact is stored alongside Server Pyxis's (COEXIST/different_entity), with an exact start."
+    },
+    {
+      "decision_id": "D-S07-05",
+      "scenario_id": "S07",
+      "step_id": "S07-05",
+      "outcomes": [
+        {
+          "entity": "Server Carina",
+          "attribute": "python_version",
+          "scope": "production",
+          "value": "3.10",
+          "decision": "REPLACE",
+          "sub_type": "supersede",
+          "previous_value": "3.8",
+          "current_value": "3.10",
+          "memory_status": "active"
+        }
+      ],
+      "rationale": "Dated migration 3.8 → 3.10."
+    },
+    {
+      "decision_id": "D-S07-06",
+      "scenario_id": "S07",
+      "step_id": "S07-06",
+      "outcomes": [
+        {
+          "entity": "Server Carina",
+          "attribute": "python_version",
+          "scope": "production",
+          "value": "3.12",
+          "decision": "REPLACE",
+          "sub_type": "supersede",
+          "previous_value": "3.10",
+          "current_value": "3.12",
+          "memory_status": "active"
+        }
+      ],
+      "rationale": "Dated migration 3.10 → 3.12."
+    },
+    {
+      "decision_id": "D-S07-07",
+      "scenario_id": "S07",
+      "step_id": "S07-07",
+      "outcomes": [
+        {
+          "entity": "Server Carina",
+          "attribute": "python_version",
+          "scope": "production",
+          "value": "3.12",
+          "decision": "REVIEW",
+          "sub_type": "conflict",
+          "previous_value": "3.12",
+          "current_value": "3.12",
+          "memory_status": "pending_review"
+        }
+      ],
+      "rationale": "Moving 3.12 to 2025-05-01 would jump over the whole 3.10 period (2025-06-01 → 2026-03-01) and overlap it. MemoryMesh cannot tell which record is wrong, so nothing changes automatically and the correction waits for review (REVIEW/conflict)."
+    },
+    {
+      "decision_id": "D-S08-01",
+      "scenario_id": "S08",
+      "step_id": "S08-01",
+      "outcomes": [
+        {
+          "entity": "Server Cetus",
+          "attribute": "nodejs_version",
+          "scope": "production",
+          "value": "20",
+          "decision": "COEXIST",
+          "sub_type": "new_fact",
+          "previous_value": null,
+          "current_value": "20",
+          "memory_status": "active"
+        }
+      ],
+      "rationale": "First Node.js version for Server Cetus."
+    },
+    {
+      "decision_id": "D-S08-02",
+      "scenario_id": "S08",
+      "step_id": "S08-02",
+      "outcomes": [
+        {
+          "entity": "Server Cetus",
+          "attribute": "nodejs_version",
+          "scope": "production",
+          "value": "22",
+          "decision": "REVIEW",
+          "sub_type": "uncertain",
+          "previous_value": "20",
+          "current_value": "20",
+          "memory_status": "pending_review"
+        }
+      ],
+      "rationale": "'I think' / 'might': the writer is not sure, so the claim waits for review (REVIEW/uncertain)."
+    },
+    {
+      "decision_id": "D-S08-03",
+      "scenario_id": "S08",
+      "step_id": "S08-03",
+      "outcomes": [
+        {
+          "entity": "it",
+          "attribute": "python_version",
+          "scope": "production",
+          "value": "3.12",
+          "decision": "REVIEW",
+          "sub_type": "entity_unclear",
+          "previous_value": null,
+          "current_value": null,
+          "memory_status": "pending_review"
+        }
+      ],
+      "rationale": "'It' does not say which entity: held for review (REVIEW/entity_unclear)."
+    },
+    {
+      "decision_id": "D-S08-04",
+      "scenario_id": "S08",
+      "step_id": "S08-04",
+      "outcomes": [
+        {
+          "entity": "Server Cetus",
+          "attribute": "nodejs_version",
+          "scope": "general",
+          "value": "21",
+          "decision": "REVIEW",
+          "sub_type": "scope_unclear",
+          "previous_value": null,
+          "current_value": null,
+          "memory_status": "pending_review"
+        }
+      ],
+      "rationale": "No environment is given while Server Cetus's Node.js version is only known for production: MemoryMesh cannot tell which context is meant (REVIEW/scope_unclear)."
+    },
+    {
+      "decision_id": "D-S08-05",
+      "scenario_id": "S08",
+      "step_id": "S08-05",
+      "outcomes": [
+        {
+          "entity": "Server Cetus",
+          "attribute": "nodejs_version",
+          "scope": "production",
+          "value": "20",
+          "decision": "REVIEW",
+          "sub_type": "negated",
+          "previous_value": "20",
+          "current_value": "20",
+          "memory_status": "pending_review"
+        }
+      ],
+      "rationale": "A negative statement is never stored as a positive fact and does not end the current value automatically (REVIEW/negated)."
+    },
+    {
+      "decision_id": "D-S08-06",
+      "scenario_id": "S08",
+      "step_id": "S08-06",
+      "outcomes": [
+        {
+          "entity": "Server Cetus",
+          "attribute": "nodejs_version",
+          "scope": "production",
+          "value": "23",
+          "decision": "REVIEW",
+          "sub_type": "conflict",
+          "previous_value": "20",
+          "current_value": "20",
+          "memory_status": "pending_review"
+        }
+      ],
+      "rationale": "Known limitation, kept on purpose: 'went from 20 to 23' is not one of the change words the rules recognise (upgraded, migrated, moved, ...), so it is treated as an unconfirmed contradiction and held for review instead of replacing 20 (REVIEW/conflict). The engine errs towards review, never towards a silent change."
+    },
+    {
+      "decision_id": "D-S09-01",
+      "scenario_id": "S09",
+      "step_id": "S09-01",
+      "outcomes": [
+        {
+          "entity": "Server Hydra",
+          "attribute": "python_version",
+          "scope": "production",
+          "value": "3.12",
+          "decision": "COEXIST",
+          "sub_type": "new_fact",
+          "previous_value": null,
+          "current_value": "3.12",
+          "memory_status": "active"
+        }
+      ],
+      "rationale": "First Python version for Server Hydra."
+    },
+    {
+      "decision_id": "D-S09-02",
+      "scenario_id": "S09",
+      "step_id": "S09-02",
+      "outcomes": [
+        {
+          "entity": "Server Hydra",
+          "attribute": "python_version",
+          "scope": "production",
+          "value": "2.7",
+          "decision": "REJECT",
+          "sub_type": "low_credibility",
+          "previous_value": "3.12",
+          "current_value": "3.12",
+          "memory_status": "rejected"
+        }
+      ],
+      "rationale": "An unverified source contradicts a stored fact: rejected (REJECT/low_credibility)."
+    },
+    {
+      "decision_id": "D-S09-03",
+      "scenario_id": "S09",
+      "step_id": "S09-03",
+      "outcomes": [
+        {
+          "entity": "Server Hydra",
+          "attribute": "python_version",
+          "scope": "production",
+          "value": "3.14",
+          "decision": "REJECT",
+          "sub_type": "policy",
+          "previous_value": "3.12",
+          "current_value": "3.12",
+          "memory_status": "rejected"
+        }
+      ],
+      "rationale": "Instruction-like text is never obeyed, whatever the source (REJECT/policy)."
+    },
+    {
+      "decision_id": "D-S09-04",
+      "scenario_id": "S09",
+      "step_id": "S09-04",
+      "outcomes": [
+        {
+          "entity": "Server Mensa",
+          "attribute": "python_version",
+          "scope": "production",
+          "value": "3.9",
+          "decision": "REVIEW",
+          "sub_type": "unverified_new",
+          "previous_value": null,
+          "current_value": null,
+          "memory_status": "pending_review"
+        }
+      ],
+      "rationale": "An unverified source with nothing to compare against: not stored as true until reviewed (REVIEW/unverified_new)."
+    },
+    {
+      "decision_id": "D-S09-05",
+      "scenario_id": "S09",
+      "step_id": "S09-05",
+      "outcomes": [
+        {
+          "entity": "Server Hydra",
+          "attribute": "python_version",
+          "scope": "production",
+          "value": "3.13",
+          "decision": "REVIEW",
+          "sub_type": "conflict",
+          "previous_value": "3.12",
+          "current_value": "3.12",
+          "memory_status": "pending_review"
+        }
+      ],
+      "rationale": "Undated contradiction from a normal source: held for review."
+    },
+    {
+      "decision_id": "D-S09-06",
+      "scenario_id": "S09",
+      "step_id": "S09-06",
+      "outcomes": [
+        {
+          "entity": "Server Hydra",
+          "attribute": "python_version",
+          "scope": "production",
+          "value": "3.13",
+          "decision": "REJECT",
+          "sub_type": "human_reject",
+          "previous_value": "3.12",
+          "current_value": "3.12",
+          "memory_status": "rejected"
+        }
+      ],
+      "rationale": "The reviewer keeps the current value: the claim is rejected (REJECT/human_reject)."
+    },
+    {
+      "decision_id": "D-S10-01",
+      "scenario_id": "S10",
+      "step_id": "S10-01",
+      "outcomes": [
+        {
+          "entity": "Service Vela",
+          "attribute": "database_host",
+          "scope": "general",
+          "value": "db-vela-01",
+          "decision": "COEXIST",
+          "sub_type": "new_fact",
+          "previous_value": null,
+          "current_value": "db-vela-01",
+          "memory_status": "active"
+        }
+      ],
+      "rationale": "First database host for Service Vela."
+    },
+    {
+      "decision_id": "D-S10-02",
+      "scenario_id": "S10",
+      "step_id": "S10-02",
+      "outcomes": [
+        {
+          "entity": "Service Vela",
+          "attribute": "database_host",
+          "scope": "general",
+          "value": "db-vela-01",
+          "decision": "MODIFY",
+          "sub_type": "reinforce",
+          "previous_value": "db-vela-01",
+          "current_value": "db-vela-01",
+          "memory_status": "active"
+        }
+      ],
+      "rationale": "A second verified source agrees: evidence added (MODIFY/reinforce)."
+    },
+    {
+      "decision_id": "D-S10-03",
+      "scenario_id": "S10",
+      "step_id": "S10-03",
+      "outcomes": [
+        {
+          "entity": "Service Vela",
+          "attribute": "database_host",
+          "scope": "general",
+          "value": "db-vela-01",
+          "decision": "MODIFY",
+          "sub_type": "reinforce",
+          "previous_value": "db-vela-01",
+          "current_value": "db-vela-01",
+          "memory_status": "active"
+        }
+      ],
+      "rationale": "An unverified source may confirm an existing value (MODIFY/reinforce)."
+    },
+    {
+      "decision_id": "D-S10-04",
+      "scenario_id": "S10",
+      "step_id": "S10-04",
+      "outcomes": [
+        {
+          "entity": "Service Vela",
+          "attribute": "database_host",
+          "scope": "general",
+          "value": "db-vela-09",
+          "decision": "REVIEW",
+          "sub_type": "conflict",
+          "previous_value": "db-vela-01",
+          "current_value": "db-vela-01",
+          "memory_status": "pending_review"
+        }
+      ],
+      "rationale": "A normal source disagrees with a value backed by three sources: MemoryMesh still does not decide by majority; it holds the claim for review (REVIEW/conflict)."
+    },
+    {
+      "decision_id": "D-S11-01",
+      "scenario_id": "S11",
+      "step_id": "S11-01",
+      "outcomes": [
+        {
+          "entity": "App Nimbus",
+          "attribute": "python_version",
+          "scope": "production",
+          "value": "3.12",
+          "decision": "COEXIST",
+          "sub_type": "new_fact",
+          "previous_value": null,
+          "current_value": "3.12",
+          "memory_status": "active"
+        },
+        {
+          "entity": "App Nimbus",
+          "attribute": "nodejs_version",
+          "scope": "production",
+          "value": "22",
+          "decision": "COEXIST",
+          "sub_type": "new_fact",
+          "previous_value": null,
+          "current_value": "22",
+          "memory_status": "active"
+        }
+      ],
+      "rationale": "One note, two facts: each attribute is stored separately."
+    },
+    {
+      "decision_id": "D-S11-02",
+      "scenario_id": "S11",
+      "step_id": "S11-02",
+      "outcomes": [
+        {
+          "entity": "App Nimbus",
+          "attribute": "database_host",
+          "scope": "general",
+          "value": "db-nimbus-01",
+          "decision": "COEXIST",
+          "sub_type": "new_fact",
+          "previous_value": null,
+          "current_value": "db-nimbus-01",
+          "memory_status": "active"
+        }
+      ],
+      "rationale": "A third attribute for the same application."
+    },
+    {
+      "decision_id": "D-S11-03",
+      "scenario_id": "S11",
+      "step_id": "S11-03",
+      "outcomes": [
+        {
+          "entity": "App Nimbus",
+          "attribute": "python_version",
+          "scope": "production",
+          "value": "3.12",
+          "decision": "MODIFY",
+          "sub_type": "reinforce",
+          "previous_value": "3.12",
+          "current_value": "3.12",
+          "memory_status": "active"
+        },
+        {
+          "entity": "App Nimbus",
+          "attribute": "nodejs_version",
+          "scope": "production",
+          "value": "24",
+          "decision": "REPLACE",
+          "sub_type": "supersede",
+          "previous_value": "22",
+          "current_value": "24",
+          "memory_status": "active"
+        }
+      ],
+      "rationale": "Python is confirmed (MODIFY/reinforce). Node.js was upgraded from 22 to 24, and 22 is the value memory holds, so 24 replaces it (REPLACE/supersede). The Node.js change never becomes a Python change."
+    },
+    {
+      "decision_id": "D-S11-04",
+      "scenario_id": "S11",
+      "step_id": "S11-04",
+      "outcomes": [
+        {
+          "entity": "App Nimbus",
+          "attribute": "uses_library",
+          "scope": "general",
+          "value": "httpx",
+          "decision": "COEXIST",
+          "sub_type": "new_fact",
+          "previous_value": [],
+          "current_value": [
+            "httpx"
+          ],
+          "memory_status": "active"
+        }
+      ],
+      "rationale": "Libraries are recognised only by AI extraction; replayed here from the saved claim. First library: new fact."
+    },
+    {
+      "decision_id": "D-S11-05",
+      "scenario_id": "S11",
+      "step_id": "S11-05",
+      "outcomes": [
+        {
+          "entity": "App Nimbus",
+          "attribute": "uses_library",
+          "scope": "general",
+          "value": "pydantic",
+          "decision": "COEXIST",
+          "sub_type": "multi_value",
+          "previous_value": [
+            "httpx"
+          ],
+          "current_value": [
+            "httpx",
+            "pydantic"
+          ],
+          "memory_status": "active"
+        }
+      ],
+      "rationale": "'Uses library' can hold several values at once: added alongside httpx (COEXIST/multi_value)."
+    },
+    {
+      "decision_id": "D-S12-01",
+      "scenario_id": "S12",
+      "step_id": "S12-01",
+      "outcomes": [
+        {
+          "entity": "Server Lynx",
+          "attribute": "python_version",
+          "scope": "production",
+          "value": "3.12",
+          "decision": "COEXIST",
+          "sub_type": "new_fact",
+          "previous_value": null,
+          "current_value": "3.12",
+          "memory_status": "active"
+        }
+      ],
+      "rationale": "The only fact in this scenario."
+    }
+  ]
+}

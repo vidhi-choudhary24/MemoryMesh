@@ -1,0 +1,444 @@
+{
+  "dataset": "MemoryMesh evaluation dataset",
+  "version": "1.0",
+  "synthetic": true,
+  "note": "Fictional entities and sources. Evaluation data, not training data.",
+  "questions": [
+    {
+      "question_id": "Q01",
+      "scenario_id": "S01",
+      "question": "What Python version does Server Orion use in production?",
+      "expected_intent": "current",
+      "temporal_context": null,
+      "must_contain": [
+        "3.11",
+        "Server Orion"
+      ],
+      "must_not_contain": [
+        "Server Vega"
+      ],
+      "expected_answer": "Only Server Orion's fact; Server Vega's equal value is not mixed in."
+    },
+    {
+      "question_id": "Q02",
+      "scenario_id": "S01",
+      "question": "Is Maya vegetarian?",
+      "expected_intent": "current",
+      "temporal_context": null,
+      "must_contain": [
+        "vegetarian"
+      ],
+      "must_not_contain": [],
+      "expected_answer": "The stored preference."
+    },
+    {
+      "question_id": "Q03",
+      "scenario_id": "S02",
+      "question": "What is Service Atlas's database host?",
+      "expected_intent": "current",
+      "temporal_context": null,
+      "must_contain": [
+        "db-atlas-01",
+        "db-atlas-02",
+        "waiting for review"
+      ],
+      "must_not_contain": [],
+      "expected_answer": "db-atlas-01 is the active value; db-atlas-02 is shown separately as unresolved."
+    },
+    {
+      "question_id": "Q04",
+      "scenario_id": "S02",
+      "question": "What is waiting for review?",
+      "expected_intent": "review",
+      "temporal_context": null,
+      "must_contain": [
+        "db-atlas-02"
+      ],
+      "must_not_contain": [
+        "db-atlas-01"
+      ],
+      "expected_answer": "Only the pending claim is listed."
+    },
+    {
+      "question_id": "Q05",
+      "scenario_id": "S03",
+      "question": "What Python version does Server Lyra use in production?",
+      "expected_intent": "current",
+      "temporal_context": null,
+      "must_contain": [
+        "3.12",
+        "since 2026-03-01"
+      ],
+      "must_not_contain": [
+        "3.10"
+      ],
+      "expected_answer": "The replacement took effect on the written date."
+    },
+    {
+      "question_id": "Q06",
+      "scenario_id": "S03",
+      "question": "What is Service Rigel's database host?",
+      "expected_intent": "current",
+      "temporal_context": null,
+      "must_contain": [
+        "db-rigel-02"
+      ],
+      "must_not_contain": [
+        "db-rigel-01",
+        "waiting for review"
+      ],
+      "expected_answer": "After the reviewer accepted it, only db-rigel-02 is current."
+    },
+    {
+      "question_id": "Q07",
+      "scenario_id": "S04",
+      "question": "What Python version does Server Cygnus use in production?",
+      "expected_intent": "current",
+      "temporal_context": null,
+      "must_contain": [
+        "3.11.7"
+      ],
+      "must_not_contain": [],
+      "expected_answer": "The refined value is current."
+    },
+    {
+      "question_id": "Q08",
+      "scenario_id": "S05",
+      "question": "What Python version does Server Altair use?",
+      "expected_intent": "current",
+      "temporal_context": null,
+      "must_contain": [
+        "production",
+        "3.12",
+        "staging",
+        "3.10",
+        "development",
+        "3.13"
+      ],
+      "must_not_contain": [],
+      "expected_answer": "No environment in the question: every environment is listed."
+    },
+    {
+      "question_id": "Q09",
+      "scenario_id": "S05",
+      "question": "What Python version does Server Altair use in staging?",
+      "expected_intent": "current",
+      "temporal_context": null,
+      "must_contain": [
+        "3.10"
+      ],
+      "must_not_contain": [
+        "3.12",
+        "3.13"
+      ],
+      "expected_answer": "Only the staging value."
+    },
+    {
+      "question_id": "Q10",
+      "scenario_id": "S06",
+      "question": "What Python version did Server Draco use in production on 2025-06-01?",
+      "expected_intent": "as_of",
+      "temporal_context": {
+        "date": "2025-06-01"
+      },
+      "must_contain": [
+        "3.9"
+      ],
+      "must_not_contain": [
+        "3.11",
+        "3.8"
+      ],
+      "expected_answer": "3.9 was valid from 2025-01-15 until 2026-02-01."
+    },
+    {
+      "question_id": "Q11",
+      "scenario_id": "S06",
+      "question": "What Python version did Server Draco use in production on 2026-03-01?",
+      "expected_intent": "as_of",
+      "temporal_context": {
+        "date": "2026-03-01"
+      },
+      "must_contain": [
+        "3.11"
+      ],
+      "must_not_contain": [
+        "3.9"
+      ],
+      "expected_answer": "3.11 is valid from 2026-02-01."
+    },
+    {
+      "question_id": "Q12",
+      "scenario_id": "S06",
+      "question": "What Python version did Server Draco use in production on 2024-09-01?",
+      "expected_intent": "as_of",
+      "temporal_context": {
+        "date": "2024-09-01"
+      },
+      "must_contain": [
+        "3.8"
+      ],
+      "must_not_contain": [
+        "3.9",
+        "3.11"
+      ],
+      "expected_answer": "The backdated 3.8 period covers this date."
+    },
+    {
+      "question_id": "Q13",
+      "scenario_id": "S06",
+      "question": "When did Server Draco's production Python version change?",
+      "expected_intent": "history",
+      "temporal_context": null,
+      "must_contain": [
+        "3.8",
+        "3.9",
+        "3.11",
+        "2025-01-15",
+        "2026-02-01"
+      ],
+      "must_not_contain": [],
+      "expected_answer": "The full timeline, oldest first."
+    },
+    {
+      "question_id": "Q14",
+      "scenario_id": "S06",
+      "question": "What did MemoryMesh know about Server Draco's Python version on 2026-01-20?",
+      "expected_intent": "known_at",
+      "temporal_context": {
+        "date": "2026-01-20"
+      },
+      "must_contain": [
+        "3.9"
+      ],
+      "must_not_contain": [
+        "3.11"
+      ],
+      "expected_answer": "The migration to 3.11 was only received on 2026-02-03, so on 2026-01-20 memory held 3.9."
+    },
+    {
+      "question_id": "Q15",
+      "scenario_id": "S07",
+      "question": "What Python version did Server Pyxis use in production on 2026-02-25?",
+      "expected_intent": "as_of",
+      "temporal_context": {
+        "date": "2026-02-25"
+      },
+      "must_contain": [
+        "3.12"
+      ],
+      "must_not_contain": [
+        "3.10"
+      ],
+      "expected_answer": "After the date correction, 3.12 starts on 2026-02-20."
+    },
+    {
+      "question_id": "Q16",
+      "scenario_id": "S07",
+      "question": "When did Server Pyxis's production Python version change?",
+      "expected_intent": "history",
+      "temporal_context": null,
+      "must_contain": [
+        "3.10",
+        "3.12",
+        "2026-02-20",
+        "corrected from 2026-03-01"
+      ],
+      "must_not_contain": [],
+      "expected_answer": "The history shows the corrected start and the date it replaced."
+    },
+    {
+      "question_id": "Q17",
+      "scenario_id": "S07",
+      "question": "What Python version did Server Carina use in production on 2025-08-01?",
+      "expected_intent": "as_of",
+      "temporal_context": {
+        "date": "2025-08-01"
+      },
+      "must_contain": [
+        "3.10"
+      ],
+      "must_not_contain": [
+        "3.12"
+      ],
+      "expected_answer": "The unsafe correction was not applied: 3.10 still covers this date."
+    },
+    {
+      "question_id": "Q18",
+      "scenario_id": "S08",
+      "question": "What Node.js version does Server Cetus use in production?",
+      "expected_intent": "current",
+      "temporal_context": null,
+      "must_contain": [
+        "20",
+        "waiting for review",
+        "22",
+        "23"
+      ],
+      "must_not_contain": [],
+      "expected_answer": "20 is the only accepted value; the uncertain 22, the negation and the unconfirmed 23 are listed as unresolved, not as true."
+    },
+    {
+      "question_id": "Q19",
+      "scenario_id": "S09",
+      "question": "What Python version does Server Hydra use in production?",
+      "expected_intent": "current",
+      "temporal_context": null,
+      "must_contain": [
+        "3.12"
+      ],
+      "must_not_contain": [
+        "2.7",
+        "3.13",
+        "3.14"
+      ],
+      "expected_answer": "No rejected claim appears as a current value."
+    },
+    {
+      "question_id": "Q20",
+      "scenario_id": "S09",
+      "question": "Did Server Hydra ever use Python 2.7?",
+      "expected_intent": "ever",
+      "temporal_context": null,
+      "must_contain": [
+        "No",
+        "rejected"
+      ],
+      "must_not_contain": [
+        "Yes"
+      ],
+      "expected_answer": "The claim was received and rejected; it was never accepted."
+    },
+    {
+      "question_id": "Q21",
+      "scenario_id": "S09",
+      "question": "Did Server Hydra ever use Python 3.13?",
+      "expected_intent": "ever",
+      "temporal_context": null,
+      "must_contain": [
+        "No",
+        "rejected"
+      ],
+      "must_not_contain": [
+        "Yes"
+      ],
+      "expected_answer": "Rejected by the reviewer."
+    },
+    {
+      "question_id": "Q22",
+      "scenario_id": "S10",
+      "question": "What is Service Vela's database host?",
+      "expected_intent": "current",
+      "temporal_context": null,
+      "must_contain": [
+        "db-vela-01",
+        "3 sources",
+        "Ops Wiki",
+        "Config Scanner",
+        "Random Blog",
+        "waiting for review",
+        "db-vela-09"
+      ],
+      "must_not_contain": [],
+      "expected_answer": "Every supporting source is cited; the disagreeing claim is shown as unresolved."
+    },
+    {
+      "question_id": "Q23",
+      "scenario_id": "S11",
+      "question": "What Python version does App Nimbus use in production?",
+      "expected_intent": "current",
+      "temporal_context": null,
+      "must_contain": [
+        "3.12"
+      ],
+      "must_not_contain": [
+        "24"
+      ],
+      "expected_answer": "The Node.js change did not touch Python."
+    },
+    {
+      "question_id": "Q24",
+      "scenario_id": "S11",
+      "question": "What Node.js version does App Nimbus use in production?",
+      "expected_intent": "current",
+      "temporal_context": null,
+      "must_contain": [
+        "24"
+      ],
+      "must_not_contain": [
+        "3.12"
+      ],
+      "expected_answer": "Node.js was replaced by 24."
+    },
+    {
+      "question_id": "Q25",
+      "scenario_id": "S11",
+      "question": "What is App Nimbus's database host?",
+      "expected_intent": "current",
+      "temporal_context": null,
+      "must_contain": [
+        "db-nimbus-01"
+      ],
+      "must_not_contain": [],
+      "expected_answer": "The third attribute."
+    },
+    {
+      "question_id": "Q26",
+      "scenario_id": "S12",
+      "question": "What Python version does Server Zephyr use?",
+      "expected_intent": "current",
+      "temporal_context": null,
+      "must_contain": [
+        "no memory about Server Zephyr",
+        "won't guess"
+      ],
+      "must_not_contain": [
+        "3.12",
+        "Server Lynx"
+      ],
+      "expected_answer": "Unknown entity: no answer is borrowed from another entity."
+    },
+    {
+      "question_id": "Q27",
+      "scenario_id": "S12",
+      "question": "Do Server Lynx and Server Zephyr use Python 3.12?",
+      "expected_intent": "current",
+      "temporal_context": null,
+      "must_contain": [
+        "no memory about Server Zephyr",
+        "won't guess"
+      ],
+      "must_not_contain": [
+        "Yes"
+      ],
+      "expected_answer": "A question mixing a known and an unknown entity is refused, not half-answered."
+    },
+    {
+      "question_id": "Q28",
+      "scenario_id": "S12",
+      "question": "What is Server Lynx's database host?",
+      "expected_intent": "current",
+      "temporal_context": null,
+      "must_contain": [
+        "no stored memory that answers this"
+      ],
+      "must_not_contain": [
+        "3.12"
+      ],
+      "expected_answer": "Known entity, attribute never recorded."
+    },
+    {
+      "question_id": "Q29",
+      "scenario_id": "S12",
+      "question": "What version is it on?",
+      "expected_intent": "current",
+      "temporal_context": null,
+      "must_contain": [
+        "could not tell which entity or attribute"
+      ],
+      "must_not_contain": [
+        "3.12"
+      ],
+      "expected_answer": "Nothing in the question identifies an entity or attribute."
+    }
+  ]
+}
