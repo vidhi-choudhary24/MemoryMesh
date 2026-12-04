@@ -5,12 +5,14 @@ A preview is kept in session state together with the database it was made on. Co
 preview.commit(), which refuses a stale preview; the preview is removed from session state before
 committing, so a second click can never save twice.
 """
+import sqlite3
 from datetime import date, datetime
 
 import pandas as pd
 import streamlit as st
 
 from memorymesh import config, db
+from memorymesh.memory import MAX_NOTE_CHARS
 from memorymesh.normalize import attribute_label
 from memorymesh.preview import StalePreview, commit, preview
 
@@ -50,7 +52,22 @@ def _confirm(prefix: str) -> None:
     except StalePreview as exc:
         st.session_state[keys["message"]] = ("error", f"Nothing was saved. {exc}")
         return
+    except (sqlite3.Error, ValueError) as exc:
+        # The memory changes run in one transaction, which SQLite rolls back when it fails
+        st.session_state[keys["message"]] = ("error", _not_saved(str(exc)))
+        return
+    if report.error or not report.outcomes:
+        # ingest() reports a failed extraction without raising: never show it as saved
+        st.session_state[keys["message"]] = ("error", _not_saved(report.error or "no facts were found"))
+        return
     st.session_state[keys["result"]] = (result, report)
+
+
+def _not_saved(reason: str) -> str:
+    # ingest() stores the text itself first, so after a failure the note may be on record (marked as
+    # failed): say exactly what was and was not kept
+    return (f"No memory was saved: {reason.rstrip('. ')}. The note itself may have been recorded (marked as "
+            "failed), but no fact from it was stored and your memories are unchanged. Preview again to retry.")
 
 
 def _cancel(prefix: str) -> None:
@@ -65,8 +82,10 @@ def input_form(prefix: str, submit_label: str = "See what will change") -> None:
     conn = state.conn()
     sources = {r["name"]: r["trust_level"] for r in conn.execute("SELECT name, trust_level FROM sources")}
     with st.form(f"{prefix}_form", border=False):
-        text = st.text_area("What do you want to remember?", height=150,
-                            placeholder="Server A moved to Python 3.12 on 2026-06-01.")
+        text = st.text_area("What do you want to remember?", height=150, max_chars=MAX_NOTE_CHARS,
+                            placeholder="Server A moved to Python 3.12 on 2026-06-01.",
+                            help=f"Up to {MAX_NOTE_CHARS:,} characters: a few sentences. Split longer text "
+                                 "into separate notes.")
         st.caption("ABOUT THIS NOTE")
         c1, c2, c3, c4 = st.columns(4)
         source = c1.text_input("Who said it?", value="Me", help="The person or system this came from.")
@@ -97,17 +116,17 @@ def _current_values(conn, entity, attribute, scope) -> list:
 
 def _value_block(r, note: str = "") -> None:
     """One memory as a large value with its status and period, for the before/after columns."""
-    st.markdown(f"### {r['value']}")
+    st.markdown(f"### {ui.plain(r['value'])}")
     st.caption(f"{ui.status_pill(r['status'])} M{r['id']}{note} · {ui.valid_period(r)}")
 
 
 def _decision_card(conn, d, result, detailed: bool) -> None:
     same = lambda c: (c.entity, c.attribute, c.scope) == (d.entity, d.attribute, d.scope)
     with st.container(border=True):
-        scope = f" · *{d.scope}*" if d.scope != "general" else ""
-        st.caption(f"{d.entity.upper()} · {attribute_label(d.attribute).upper()}{scope}")
+        scope = f" · *{ui.plain(d.scope)}*" if d.scope != "general" else ""
+        st.caption(f"{ui.plain(d.entity.upper())} · {attribute_label(d.attribute).upper()}{scope}")
         st.markdown(f"#### {DECISION_PREVIEW_PHRASES.get(d.decision, d.decision)}")
-        st.markdown(f"{ui.decision_badge(d.decision, d.sub_type)}  :gray[{d.explanation}]")
+        st.markdown(f"{ui.decision_badge(d.decision, d.sub_type)}  :gray[{ui.plain(d.explanation)}]")
 
         now, arrow, after = st.columns([5, 1, 5], gap="small", vertical_alignment="top")
         with now:
@@ -133,7 +152,7 @@ def _decision_card(conn, d, result, detailed: bool) -> None:
         if d.related_memory_id is not None:
             related = db.get_memory(conn, d.related_memory_id)
             if related is not None:
-                st.caption(f"Compared with M{related['id']} ({related['value']}, {related['status']}).")
+                st.caption(f"Compared with M{related['id']} ({ui.plain(related['value'])}, {related['status']}).")
         else:
             st.caption("No existing memory was compared with this claim.")
 
@@ -162,8 +181,9 @@ def preview_panel(prefix: str, detailed: bool = False) -> None:
         with st.container(border=True):
             st.success("Saved to memory.", icon=":material/task_alt:")
             for o in report.outcomes:
-                st.markdown(f"**{o.claim.entity}** · {attribute_label(o.claim.attribute)} · *{o.claim.scope}* = "
-                            f"**{o.claim.value}** {DECISION_PHRASES.get(o.decision.decision, '')}.  "
+                st.markdown(f"**{ui.plain(o.claim.entity)}** · {attribute_label(o.claim.attribute)} · "
+                            f"*{ui.plain(o.claim.scope)}* = "
+                            f"**{ui.plain(o.claim.value)}** {DECISION_PHRASES.get(o.decision.decision, '')}.  "
                             f"{ui.decision_badge(o.decision.decision, o.decision.sub_type)} M{o.memory_id}")
             saved = [(o.decision.decision, o.decision.sub_type) for o in report.outcomes]
             if saved != [(d.decision, d.sub_type) for d in result.decisions]:

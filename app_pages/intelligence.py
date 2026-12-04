@@ -1,6 +1,8 @@
 """Things to review (the Intelligence centre): claims waiting for a human decision, explained in plain
 language, with the formal decision details kept. Every choice goes through resolve_review(), which
 refuses unsafe actions before anything is written."""
+import sqlite3
+
 import streamlit as st
 
 from memorymesh.memory import REVIEW_CHOICES, UnsafeReviewAction, open_reviews, resolve_review, review_context
@@ -20,26 +22,26 @@ if not pending:
 for item in pending:
     decision, related = review_context(conn, item["id"])
     with st.container(border=True):
-        st.caption(f"M{item['id']} · {item['entity_name'].upper()} · {attribute_label(item['attribute']).upper()}"
-                   f" · {item['scope'].upper()}")
-        said = f"#### {item['source_name']} says **{item['value']}**"
-        st.markdown(f"{said}; memory says **{related['value']}**." if related is not None else f"{said}.")
+        st.caption(f"M{item['id']} · {ui.plain(item['entity_name'].upper())} · {attribute_label(item['attribute']).upper()}"
+                   f" · {ui.plain(item['scope'].upper())}")
+        said = f"#### {ui.plain(item['source_name'])} says **{ui.plain(item['value'])}**"
+        st.markdown(f"{said}; memory says **{ui.plain(related['value'])}**." if related is not None else f"{said}.")
         st.markdown(f"{ui.decision_badge('REVIEW', decision['sub_type'] if decision else '')}  "
-                    f":gray[{decision['explanation'] if decision else ''}]")
+                    f":gray[{ui.plain(decision['explanation']) if decision else ''}]")
 
         new_side, old_side = st.columns(2, gap="large")
         with new_side:
             st.caption("WHAT WAS JUST SAID")
-            st.markdown(f"### {item['value']}")
-            st.markdown(f"From **{item['source_name']}** (trust: {item['source_trust']})  \n"
-                        f"Would be valid: {ui.valid_period(item)}  \n:gray[*“{item['observation_text']}”*]")
+            st.markdown(f"### {ui.plain(item['value'])}")
+            st.markdown(f"From **{ui.plain(item['source_name'])}** (trust: {item['source_trust']})  \n"
+                        f"Would be valid: {ui.valid_period(item)}  \n:gray[*“{ui.plain(item['observation_text'])}”*]")
         with old_side:
             st.caption("WHAT MEMORY SAYS NOW")
             if related is not None:
-                st.markdown(f"### {related['value']}")
-                st.markdown(f"M{related['id']}, {related['status']} · from **{related['source_name']}** "
+                st.markdown(f"### {ui.plain(related['value'])}")
+                st.markdown(f"M{related['id']}, {related['status']} · from **{ui.plain(related['source_name'])}** "
                             f"(trust: {related['source_trust']})  \nValid: {ui.valid_period(related)}  \n"
-                            f":gray[*“{related['observation_text']}”*]")
+                            f":gray[*“{ui.plain(related['observation_text'])}”*]")
             else:
                 st.markdown(":gray[*Nothing to compare with.*]")
 
@@ -55,6 +57,10 @@ for item in pending:
                 result = resolve_review(conn, item["id"], choice, note)
             except UnsafeReviewAction as exc:
                 st.warning(str(exc), icon=":material/warning:")
+            except (sqlite3.Error, ValueError) as exc:
+                # resolve_review() writes in one transaction, which SQLite rolls back when it fails
+                st.error(f"Nothing was saved: {str(exc).rstrip('. ')}. This item was not changed.",
+                         icon=":material/error:")
             else:
-                st.success(f"{result.decision}: {result.explanation}")
+                st.success(f"{result.decision}: {ui.plain(result.explanation)}")
                 st.rerun()

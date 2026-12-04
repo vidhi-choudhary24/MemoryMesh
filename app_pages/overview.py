@@ -98,10 +98,10 @@ with aside:
         st.markdown(":green[:material/task_alt:] Nothing to review. Memory is consistent.")
     for item in pending[:4]:
         with st.container(border=True):
-            scope = f" in *{item['scope']}*" if item["scope"] != "general" else ""
-            st.markdown(f"**{item['entity_name']} · {attribute_label(item['attribute'])}**{scope}: "
-                        f"is it now **{item['value']}**?")
-            st.caption(f"{ui.status_pill('pending_review')} M{item['id']} · *“{item['observation_text']}”*")
+            scope = f" in *{ui.plain(item['scope'])}*" if item["scope"] != "general" else ""
+            st.markdown(f"**{ui.plain(item['entity_name'])} · {attribute_label(item['attribute'])}**{scope}: "
+                        f"is it now **{ui.plain(item['value'])}**?")
+            st.caption(f"{ui.status_pill('pending_review')} M{item['id']} · *“{ui.plain(item['observation_text'])}”*")
     if pending:
         st.page_link("app_pages/intelligence.py", label=f"Review {plural(len(pending), 'item')}",
                      icon=":material/arrow_forward:")

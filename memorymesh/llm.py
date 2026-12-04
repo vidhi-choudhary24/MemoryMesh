@@ -17,9 +17,29 @@ from .db import now_iso
 
 API_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
+# Retry policy: the app waits while the AI answers, so keep the worst case short.
+CONNECT_TIMEOUT, READ_TIMEOUT = 5, 20        # seconds per attempt
+MAX_RETRIES = 1                              # at most 2 attempts in all, whatever a caller asks for
+RETRY_WAIT = 2                               # seconds before the one retry; never after the last attempt
+TRANSIENT_STATUS = (429, 500, 502, 503, 504)  # rate limit or temporary server problem: worth one retry
+ERROR_DETAIL_CHARS = 150                     # how much of Google's error message is shown in the app
+
 
 class LLMError(Exception):
     """Raised when the AI cannot be used. The message is safe to show in the app."""
+
+
+def _error_detail(response) -> str:
+    """Google's own error message (not the raw response body), on one line and at most
+    ERROR_DETAIL_CHARS characters. The API key is removed if the reply ever repeats it."""
+    try:
+        detail = response.json()["error"]["message"]
+    except (ValueError, KeyError, TypeError, IndexError):
+        detail = response.text
+    detail = " ".join(str(detail or "").split())
+    if config.GEMINI_API_KEY:
+        detail = detail.replace(config.GEMINI_API_KEY, "[key hidden]")
+    return detail if len(detail) <= ERROR_DETAIL_CHARS else detail[:ERROR_DETAIL_CHARS - 1] + "…"
 
 
 def _cache_key(prompt: str, as_json: bool) -> str:
@@ -31,12 +51,18 @@ def is_configured() -> bool:
     return bool(config.GEMINI_API_KEY) and not config.GEMINI_API_KEY.startswith("paste-")
 
 
-def call_gemini(prompt: str, conn=None, as_json: bool = True, retries: int = 2, timeout: int = 30):
+def call_gemini(prompt: str, conn=None, as_json: bool = True, retries: int = 1,
+                timeout=(CONNECT_TIMEOUT, READ_TIMEOUT)):
     """Send a prompt to Gemini.
 
     Returns a Python dict/list when as_json=True, otherwise a string.
     Raises LLMError with a clear message if anything goes wrong.
+    Network problems, timeouts and HTTP 429/500/502/503/504 are retried `retries` times (at most
+    MAX_RETRIES) after RETRY_WAIT seconds. Error messages never contain the API key.
+    A reply that arrived but cannot be used (empty, blocked or not JSON) is not retried: at
+    temperature 0 the same prompt gives the same reply.
     """
+    retries = max(0, min(int(retries), MAX_RETRIES))
     key = _cache_key(prompt, as_json)
     if conn is not None:
         row = conn.execute("SELECT response FROM llm_cache WHERE key = ?", (key,)).fetchone()
@@ -57,35 +83,32 @@ def call_gemini(prompt: str, conn=None, as_json: bool = True, retries: int = 2, 
 
     last_error = "unknown error"
     for attempt in range(retries + 1):
+        if attempt:
+            time.sleep(RETRY_WAIT)
         try:
             response = requests.post(url, headers=headers, json=body, timeout=timeout)
-        except requests.RequestException as exc:
+        except requests.RequestException as exc:          # includes connection and read timeouts
             last_error = f"network problem: {exc.__class__.__name__}"
-            time.sleep(1.5 * (attempt + 1))
             continue
 
-        if response.status_code in (429, 500, 502, 503, 504):
-            # Rate limit or temporary server problem: wait and try again
+        if response.status_code in TRANSIENT_STATUS:
             last_error = f"Gemini returned HTTP {response.status_code} (busy or rate-limited)"
-            time.sleep(2 * (attempt + 1))
             continue
         if response.status_code != 200:
-            raise LLMError(f"Gemini returned HTTP {response.status_code}: {response.text[:300]}")
+            raise LLMError(f"Gemini returned HTTP {response.status_code}: {_error_detail(response)}")
 
         try:
             text = response.json()["candidates"][0]["content"]["parts"][0]["text"]
-        except (KeyError, IndexError, ValueError):
-            last_error = "Gemini returned an empty or blocked answer"
-            continue
+        except (KeyError, IndexError, ValueError, TypeError):
+            raise LLMError("The AI is unavailable (Gemini returned an empty or blocked answer).") from None
 
         if as_json:
             try:
                 parsed = json.loads(text)
-            except json.JSONDecodeError:
-                last_error = "Gemini did not return valid JSON"
-                continue
+            except (json.JSONDecodeError, TypeError):
+                raise LLMError("The AI is unavailable (Gemini did not return valid JSON).") from None
         else:
-            parsed = text.strip()
+            parsed = str(text).strip()
 
         if conn is not None:
             with conn:

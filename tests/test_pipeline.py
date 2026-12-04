@@ -82,12 +82,13 @@ def test_llm_json_is_parsed_and_cached(conn):
     assert (row["attribute"], row["scope"]) == ("python_version", "production")
 
 
-def test_invalid_llm_json_is_retried_then_reported(conn):
+def test_invalid_llm_json_is_reported_without_a_retry(conn):
     with mock.patch.object(config, "GEMINI_API_KEY", "fake-key"), \
-            mock.patch("memorymesh.llm.requests.post", return_value=_fake_gemini("not json")), \
-            mock.patch("memorymesh.llm.time.sleep"):
+            mock.patch("memorymesh.llm.requests.post", return_value=_fake_gemini("not json")) as post, \
+            mock.patch("memorymesh.llm.time.sleep") as sleep:
         report = ingest(conn, "Server A uses Python 3.12.", mode="llm")
     assert report.error and "valid JSON" in report.error
+    assert post.call_count == 1 and sleep.call_count == 0        # same prompt at temperature 0: no retry
     assert conn.execute("SELECT COUNT(*) FROM memories").fetchone()[0] == 0
 
 

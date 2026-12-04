@@ -62,10 +62,11 @@ else:
     for r in rows[:LIST_LIMIT]:
         mark, body = st.columns([1, 14], gap="small")
         mark.markdown(f":gray[M{r['id']}]")
-        scope = f" *({r['scope']})*" if r["scope"] != "general" else ""
-        body.markdown(f"**{r['entity_name']}** · {attribute_label(r['attribute'])}{scope} = **{r['value']}**  "
+        scope = f" *({ui.plain(r['scope'])})*" if r["scope"] != "general" else ""
+        body.markdown(f"**{ui.plain(r['entity_name'])}** · {attribute_label(r['attribute'])}{scope} = "
+                      f"**{ui.plain(r['value'])}**  "
                       f"{ui.status_pill(r['status'])}")
-        body.caption(f"{ui.valid_period(r)} · from {r['source_name']} · *“{r['observation_text']}”*")
+        body.caption(f"{ui.valid_period(r)} · from {ui.plain(r['source_name'])} · *“{ui.plain(r['observation_text'])}”*")
     if len(rows) > LIST_LIMIT:
         st.caption(f"Showing the first {LIST_LIMIT}. Narrow the filters, or switch to Table to see all {len(rows)}.")
 

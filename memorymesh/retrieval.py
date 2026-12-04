@@ -7,6 +7,11 @@
    in the answer always match the database.
 4. (Optional) polish_with_ai() asks Gemini for one short, fact-free introduction sentence,
    shown above the template answer. The answer itself is never changed by the AI.
+
+Every value taken from memory or from the question (names, values, sources, explanations, dates) goes
+through an `escape` function before it is put into the template. By default it is left exactly as
+stored; the app passes a Markdown escaper so stored text is shown literally while the template's own
+formatting (bold values, [M3] citations, lists) is kept.
 """
 import re
 from dataclasses import dataclass, field
@@ -176,19 +181,24 @@ def _base_filters(q: Query):
     return sql, params
 
 
-def _label(row) -> str:
-    scope = "" if row["scope"] == "general" else f" ({row['scope']})"
-    return f"{row['entity_name']}{scope} · {attribute_label(row['attribute'])}"
+def _as_stored(text: str) -> str:
+    """The default `escape`: a dynamic value is put into the answer exactly as stored."""
+    return text
 
 
-def _since(row) -> str:
+def _label(row, escape=_as_stored) -> str:
+    scope = "" if row["scope"] == "general" else f" ({escape(row['scope'])})"
+    return f"{escape(row['entity_name'])}{scope} · {escape(attribute_label(row['attribute']))}"
+
+
+def _since(row, escape=_as_stored) -> str:
     approx = " (approx.)" if row["valid_from_approx"] else ""
-    return f"since {row['valid_from']}{approx}" if row["valid_from"] else ""
+    return f"since {escape(row['valid_from'])}{approx}" if row["valid_from"] else ""
 
 
-def _period(row) -> str:
-    start = row["valid_from"] or "unknown start"
-    end = row["valid_to"] or "now"
+def _period(row, escape=_as_stored) -> str:
+    start = escape(row["valid_from"]) if row["valid_from"] else "unknown start"
+    end = escape(row["valid_to"]) if row["valid_to"] else "now"
     approx = " (start approx.)" if row["valid_from_approx"] and row["valid_from"] else ""
     if row["valid_from"] and row["valid_to"] == row["valid_from"]:
         # Periods are [valid_from, valid_to): equal dates mean the value was replaced the day it began
@@ -196,23 +206,26 @@ def _period(row) -> str:
     return f"{start} → {end}{approx}"
 
 
-def build_answer(conn, q: Query) -> Answer:
+def build_answer(conn, q: Query, escape=_as_stored) -> Answer:
+    """The answer to a question, written from the stored facts with a fixed template. `escape` is
+    applied to every value that comes from memory or from the question, and to nothing else."""
+    e = escape
     # A named entity memory does not know: never fall back to other entities, for any question type.
     # A question that mixes a known and an unknown entity is refused too, rather than half-answered.
     if q.unknown_entities:
-        names = " and ".join(q.unknown_entities)
+        names = " and ".join(e(n) for n in q.unknown_entities)
         if q.intent == "ever" and not q.entity:
             return Answer(f"No. Nothing about {names} has been recorded.", [], q)
         text = f"I have no memory about {names}. I won't guess."
         if q.entity:
-            text += f" Ask about {q.entity} on its own to see what is recorded for it."
+            text += f" Ask about {e(q.entity)} on its own to see what is recorded for it."
         return Answer(text, [], q)
 
     if q.intent == "review":
         rows = conn.execute(db.MEMORY_SELECT + " WHERE m.status = 'pending_review' ORDER BY m.id").fetchall()
         if not rows:
             return Answer("Nothing is waiting for review.", [], q)
-        lines = [f"- {_label(r)} = {r['value']} [M{r['id']}], from {r['source_name']}" for r in rows]
+        lines = [f"- {_label(r, e)} = {e(r['value'])} [M{r['id']}], from {e(r['source_name'])}" for r in rows]
         return Answer(f"{len(rows)} item(s) are waiting for human review:\n" + "\n".join(lines), rows, q)
 
     if not q.entity and not q.attribute:
@@ -230,12 +243,13 @@ def build_answer(conn, q: Query) -> Answer:
         lines = []
         for r in rows:
             sources = db.memory_sources(conn, r["id"])
-            src = f"{len(sources)} sources: {', '.join(sources)}" if len(sources) > 1 else f"source: {sources[0]}"
-            lines.append(f"- {_label(r)} = **{r['value']}** {_since(r)} [M{r['id']}] ({src})")
+            src = (f"{len(sources)} sources: {', '.join(e(s) for s in sources)}" if len(sources) > 1
+                   else f"source: {e(sources[0])}")
+            lines.append(f"- {_label(r, e)} = **{e(r['value'])}** {_since(r, e)} [M{r['id']}] ({src})")
         text = "Current memory:\n" + "\n".join(lines) if rows else "No confirmed value is stored."
         if pending:
             text += "\n\nUnresolved (waiting for review, not counted as true):\n" + "\n".join(
-                f"- {_label(r)} = {r['value']} [M{r['id']}], from {r['source_name']}" for r in pending)
+                f"- {_label(r, e)} = {e(r['value'])} [M{r['id']}], from {e(r['source_name'])}" for r in pending)
         return Answer(text, list(rows) + list(pending), q)
 
     if q.intent == "as_of":
@@ -248,9 +262,9 @@ def build_answer(conn, q: Query) -> Answer:
             " AND m.valid_from <= ? AND (m.valid_to IS NULL OR m.valid_to > ?) ORDER BY m.scope",
             params + [q.date, q.date]).fetchall()
         if not rows:
-            return Answer(f"I have no memory of what was true on {q.date}.", [], q)
-        lines = [f"- {_label(r)} = **{r['value']}** [M{r['id']}] (valid {_period(r)})" for r in rows]
-        return Answer(f"On {q.date}:\n" + "\n".join(lines), rows, q)
+            return Answer(f"I have no memory of what was true on {e(q.date)}.", [], q)
+        lines = [f"- {_label(r, e)} = **{e(r['value'])}** [M{r['id']}] (valid {_period(r, e)})" for r in rows]
+        return Answer(f"On {e(q.date)}:\n" + "\n".join(lines), rows, q)
 
     if q.intent == "known_at":
         moment = q.date + "T23:59:59"
@@ -269,10 +283,10 @@ def build_answer(conn, q: Query) -> Answer:
             " AND (m.superseded_at IS NULL OR m.superseded_at > ?) ORDER BY m.scope",
             params + [moment, moment]).fetchall()
         if not rows:
-            return Answer(f"On {q.date}, MemoryMesh had not recorded anything about this yet.", [], q)
-        lines = [f"- {_label(r)} = **{r['value']}** [M{r['id']}] (learned {r['recorded_at'][:10]} "
-                 f"from {r['source_name']})" for r in rows]
-        return Answer(f"What MemoryMesh believed at the end of {q.date}:\n" + "\n".join(lines) +
+            return Answer(f"On {e(q.date)}, MemoryMesh had not recorded anything about this yet.", [], q)
+        lines = [f"- {_label(r, e)} = **{e(r['value'])}** [M{r['id']}] (learned {e(r['recorded_at'][:10])} "
+                 f"from {e(r['source_name'])})" for r in rows]
+        return Answer(f"What MemoryMesh believed at the end of {e(q.date)}:\n" + "\n".join(lines) +
                       "\n\n(Limitation: this replays values and statuses; later date corrections "
                       "are shown with their corrected dates.)", rows, q)
 
@@ -283,12 +297,12 @@ def build_answer(conn, q: Query) -> Answer:
             accepted = [r for r in rows if r["status"] in ("active", "historical")]
             if q.value_candidates:
                 lead = (f"I could not tell which single value you are asking about "
-                        f"({', '.join(q.value_candidates)}).")
+                        f"({', '.join(e(v) for v in q.value_candidates)}).")
             else:
                 lead = "I could not tell which value you are asking about."
             if not accepted:
                 return Answer(f"{lead} Nothing accepted is recorded for this.", [], q)
-            lines = [f"- {_label(r)} = {r['value']} [M{r['id']}] (valid {_period(r)}, {r['status']})"
+            lines = [f"- {_label(r, e)} = {e(r['value'])} [M{r['id']}] (valid {_period(r, e)}, {r['status']})"
                      for r in accepted]
             return Answer(f"{lead} Recorded values:\n" + "\n".join(lines), accepted, q)
         # Same normalisation on both sides: 'DB-01' matches 'db-01', 'Python 3.12' matches '3.12'
@@ -297,7 +311,7 @@ def build_answer(conn, q: Query) -> Answer:
             return Answer("No. Nothing like that has ever been recorded.", [], q)
         true_rows = [r for r in rows if r["status"] in ("active", "historical")]
         if true_rows:
-            lines = [f"- {_label(r)} = {r['value']} [M{r['id']}] (valid {_period(r)}, {r['status']})"
+            lines = [f"- {_label(r, e)} = {e(r['value'])} [M{r['id']}] (valid {_period(r, e)}, {r['status']})"
                      for r in true_rows]
             return Answer("Yes:\n" + "\n".join(lines), true_rows, q)
         lines = []
@@ -306,8 +320,8 @@ def build_answer(conn, q: Query) -> Answer:
                                   (r["id"],)).fetchone()
             state = ("is waiting for review (not counted as true)" if r["status"] == "pending_review"
                      else f"was {r['status'].replace('_', ' ')}")
-            lines.append(f"- [M{r['id']}] {r['value']} from {r['source_name']} {state}: "
-                         f"{reason['explanation'] if reason else ''}")
+            lines.append(f"- [M{r['id']}] {e(r['value'])} from {e(r['source_name'])} {state}: "
+                         f"{e(reason['explanation']) if reason else ''}")
         return Answer("No. Memory has never accepted this. Claims that were received:\n" + "\n".join(lines), rows, q)
 
     # history
@@ -318,11 +332,11 @@ def build_answer(conn, q: Query) -> Answer:
         return Answer("I have no history for this.", [], q)
     lines = []
     for r in rows:
-        lines.append(f"- {_label(r)} = **{r['value']}** [M{r['id']}] valid {_period(r)} — {r['status']}")
+        lines.append(f"- {_label(r, e)} = **{e(r['value'])}** [M{r['id']}] valid {_period(r, e)} — {r['status']}")
         for h in conn.execute("SELECT * FROM memory_history WHERE memory_id = ? AND change = 'date_corrected' "
                               "AND field = 'valid_from'", (r["id"],)):
-            lines.append(f"    - start date corrected from {h['old_value']} to {h['new_value']} "
-                         f"(on {h['changed_at'][:10]})")
+            lines.append(f"    - start date corrected from {e(h['old_value'])} to {e(h['new_value'])} "
+                         f"(on {e(h['changed_at'][:10])})")
     return Answer("History:\n" + "\n".join(lines), rows, q)
 
 
@@ -366,13 +380,14 @@ def _valid_intro(intro, answer: Answer) -> Optional[str]:
     return intro
 
 
-def polish_with_ai(conn, answer: Answer) -> Answer:
+def polish_with_ai(conn, answer: Answer, escape=_as_stored) -> Answer:
     """Optional: put one AI-written introduction sentence above the answer.
 
     The answer itself is never changed: the result is the introduction, a blank line, then the
     original text byte for byte. Answers without citations are never sent to the AI. Anything
     unusable (an AI error, a non-text or empty reply, or an introduction that fails the checks)
     leaves the original answer as it is. Cached replies go through the same checks every time.
+    The introduction is AI-written text, so it goes through `escape` like any other dynamic value.
     """
     if not re.search(r"\[M\d+\]", answer.text):
         return answer
@@ -383,9 +398,11 @@ def polish_with_ai(conn, answer: Answer) -> Answer:
     intro = _valid_intro(intro, answer)
     if intro is None:
         return answer
-    return Answer(f"{intro}\n\n{answer.text}", answer.facts, answer.query, polished=True)
+    return Answer(f"{escape(intro)}\n\n{answer.text}", answer.facts, answer.query, polished=True)
 
 
-def ask(conn, question: str, use_ai: bool = False) -> Answer:
-    answer = build_answer(conn, understand_question(conn, question))
-    return polish_with_ai(conn, answer) if use_ai else answer
+def ask(conn, question: str, use_ai: bool = False, escape=_as_stored) -> Answer:
+    """Answer a question from memory. `escape` is applied to every dynamic value in the answer (see
+    build_answer); the app passes a Markdown escaper, other callers get the values as stored."""
+    answer = build_answer(conn, understand_question(conn, question), escape)
+    return polish_with_ai(conn, answer, escape) if use_ai else answer

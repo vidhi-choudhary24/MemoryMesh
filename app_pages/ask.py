@@ -23,8 +23,10 @@ with ask_col:
     use_ai = st.checkbox("Add an AI-written introduction (the answer itself is not changed)",
                          value=False, disabled=not llm.is_configured())
     if st.button("Ask", type="primary", icon=":material/arrow_upward:") and question.strip():
-        # Kept for this session so the evidence below can be inspected without asking again
-        st.session_state[LAST_ANSWER_KEY] = (state.current_store(), question, ask(conn, question, use_ai=use_ai))
+        # Kept for this session so the evidence below can be inspected without asking again. Stored
+        # names, values and sources in the answer are shown literally; the answer's own layout is kept.
+        st.session_state[LAST_ANSWER_KEY] = (state.current_store(), question,
+                                             ask(conn, question, use_ai=use_ai, escape=ui.plain))
 
 last = st.session_state.get(LAST_ANSWER_KEY)
 if last and last[0] == state.current_store():
@@ -33,7 +35,7 @@ if last and last[0] == state.current_store():
     conversation, evidence = st.columns([3, 2], gap="large")
     with conversation:
         with st.chat_message("user"):
-            st.markdown(asked)
+            st.markdown(ui.plain(asked))
         with st.chat_message("assistant", avatar=":material/hub:"):
             st.markdown(answer.text)
             if answer.polished:

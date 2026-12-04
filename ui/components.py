@@ -7,6 +7,8 @@ Editorial conventions used across pages:
   * a short lede set at a readable measure (about two thirds of the page width);
   * lists separated by space and hairlines rather than stacks of identical cards.
 """
+import re
+
 import pandas as pd
 import streamlit as st
 
@@ -16,6 +18,68 @@ from . import state
 from .theme import DECISION_COLOURS, DECISION_ICONS, DECISION_PHRASES, STATUS_COLOURS, STATUS_LABELS
 
 DEMO_MARKER = ":orange-badge[:material/science: Demo sandbox]"
+
+# Showing stored text literally inside Markdown (checked in a browser against Streamlit 1.68):
+# - These characters start Markdown or Streamlit syntax anywhere in a line and are backslash-escaped:
+#   emphasis (* _ ~), code (`), links, images and colour labels ([ ]), angle-bracket links (<),
+#   LaTeX ($), tables (|) and the backslash itself. Ordinary punctuation (. , : ( ) - >) is left alone.
+_MD_INLINE = re.compile(r"([\\`*_\[\]<$~|])")
+# - Streamlit shortcodes: ':red[..]' colours, ':smile:' emoji and ':material/x:' icons. Each needs a
+#   different character escaped to stay literal; ordinary colons ('Note: x', '09:30') are untouched.
+_COLOUR = re.compile(r":(?=[A-Za-z][\w-]*\\?\[)")             # escape the opening colon of :red[
+_EMOJI = re.compile(r"(:[A-Za-z0-9_+\\-]+):")                 # escape the closing colon of :smile:
+_ICON = re.compile(r":material/", re.I)                       # escape the slash of :material/x:
+# - Web and email addresses are turned into links by Streamlit whatever is escaped, and a backslash
+#   inside one would be shown, so the plain part of an address is left exactly as written and shows its
+#   real address. An address stops at the first character that could start Markdown or a shortcode
+#   (! [ ] ( ) $ * ` ' " < > | \ ^ { } or a colon not followed by a port number): from there on the text
+#   is escaped like any other, so nothing inside an address can become an image, link, colour or icon.
+_ADDRESS = re.compile(r"(?:https?://|ftp://|www\.)(?:[\w\-.~/?#%&=+,;@]|:(?=\d))*"
+                      r"|[\w.+-]+@[\w-]+(?:\.[\w-]+)+", re.I)
+_ADDRESS_END = ".,:;!?*_~)]}>'\"`$|\\"                         # trailing characters are not part of it
+# - At the start of a line these would start a heading, list, quote, rule or numbered list. A number
+#   only starts a list when '.' or ')' is followed by a space or ends the line ('1. x', not '3.12').
+_MD_LINE_START = re.compile(r"^(\s*)([#>+=-]|\d+(?=[.)](?:\s|$)))")
+
+
+def _escape_text(part: str) -> str:
+    part = _MD_INLINE.sub(r"\\\1", part)
+    part = _EMOJI.sub(r"\1\\:", part)
+    part = _COLOUR.sub(r"\\:", part)
+    return _ICON.sub(lambda m: m.group(0)[:-1] + "\\/", part)
+
+
+def _escape_line(line: str) -> str:
+    out, last = [], 0
+    for match in _ADDRESS.finditer(line):
+        address = match.group(0).rstrip(_ADDRESS_END)
+        if not address or "." not in address.split("//")[-1]:
+            continue                                   # not a usable address: escaped as ordinary text
+        start = match.start()
+        out.append(_escape_text(line[last:start]))
+        out.append(address)
+        last = start + len(address)
+    out.append(_escape_text(line[last:]))
+    line = "".join(out)
+    marker = _MD_LINE_START.match(line)
+    if marker:                                         # escape the first marker character ('1.' -> '1\.')
+        lead, symbol = marker.groups()
+        rest = line[marker.end():]
+        line = f"{lead}{symbol}\\{rest}" if symbol[0].isdigit() else f"{lead}\\{symbol}{rest}"
+    return line
+
+
+def plain(text) -> str:
+    """Stored text (a note, a question) shown literally inside Markdown: nothing in it becomes an image,
+    LaTeX, colour, emoji, icon, heading, list or formatting. Web and email addresses stay clickable and
+    show their real address. Line breaks are kept (as Markdown hard line breaks)."""
+    text = str(text or "").strip()
+    if not text:
+        return ""
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    # An empty line would end the paragraph (and any emphasis around the text): keep it as a
+    # non-breaking space so the blank line still shows
+    return "  \n".join(_escape_line(line.rstrip()) if line.strip() else "\u00a0" for line in lines)
 
 
 def page_header(kicker: str, title: str, lede: str) -> None:
@@ -79,15 +143,15 @@ def decision_item(d) -> None:
     with body:
         subject = ""
         if "entity_name" in keys and d["entity_name"]:
-            subject = f"**{d['entity_name']} · {attribute_label(d['attribute'])}**"
+            subject = f"**{plain(d['entity_name'])} · {attribute_label(d['attribute'])}**"
             if d["scope"] and d["scope"] != "general":
-                subject += f" *({d['scope']})*"
-            subject += f" = **{d['value']}** "
+                subject += f" *({plain(d['scope'])})*"
+            subject += f" = **{plain(d['value'])}** "
         st.markdown(f"{subject}— {DECISION_PHRASES.get(d['decision'], d['decision'].lower())}.")
         if d["text"]:
-            st.markdown(f":gray[*“{d['text']}”*]")
+            st.markdown(f":gray[*“{plain(d['text'])}”*]")
         st.caption(f"{decision_badge(d['decision'], d['sub_type'])}  M{d['memory_id']} · by {d['decided_by']} · "
-                   f"{d['explanation']}")
+                   f"{plain(d['explanation'])}")
 
 
 def same_day(r) -> bool:
@@ -120,10 +184,11 @@ def evidence_panel(conn, memory_id: int) -> None:
     m = ev.memory
     with st.container(border=True):
         st.caption(f"EVIDENCE · M{m['id']}")
-        st.markdown(f"### {m['entity_name']} · {attribute_label(m['attribute'])} · *{m['scope']}* = {m['value']}")
+        st.markdown(f"### {plain(m['entity_name'])} · {attribute_label(m['attribute'])} · *{plain(m['scope'])}* = "
+                    f"{plain(m['value'])}")
         st.markdown(f"**Status:** {status_pill(m['status'])}  ·  **Valid:** {valid_period(m)}  ·  "
                     f"**Learned:** {m['recorded_at']}")
-        st.markdown(f"**Original text:** {m['observation_text']}")
+        st.markdown(f"**Original text:** {plain(m['observation_text'])}")
         when, where = st.columns(2, gap="large")
         with when:
             st.markdown("##### When")
@@ -137,19 +202,20 @@ def evidence_panel(conn, memory_id: int) -> None:
                         f"- Stopped being believed: {m['superseded_at'] or 'still believed'}")
         with where:
             st.markdown("##### Where from")
-            st.markdown(f"- First source: **{m['source_name']}** (trust: {m['source_trust']})\n"
+            st.markdown(f"- First source: **{plain(m['source_name'])}** (trust: {m['source_trust']})\n"
                         f"- Extraction: {EXTRACTION_LABELS.get(ev.extraction_method, ev.extraction_method or 'unknown')}\n"
                         f"- Supported by {len(ev.supporting)} observation(s) from "
                         f"{len({s['source_name'] for s in ev.supporting})} source(s)")
         with st.expander(f"Supporting evidence ({len(ev.supporting)})", icon=":material/source:"):
             for s in ev.supporting:
-                st.markdown(f"- **{s['source_name']}** ({s['source_trust']}) · received {(s['observed_at'] or '')[:10]}"
-                            f": *{s['text']}*")
+                st.markdown(f"- **{plain(s['source_name'])}** ({s['source_trust']}) · "
+                            f"received {(s['observed_at'] or '')[:10]}"
+                            f": *{plain(s['text'])}*")
         with st.expander(f"Decisions ({len(ev.decisions)})", icon=":material/gavel:"):
             for d in ev.decisions:
                 role = "about this memory" if d["memory_id"] == m["id"] else f"compared with it (M{d['memory_id']})"
                 st.markdown(f"- {decision_badge(d['decision'], d['sub_type'])} by {d['decided_by']}, {role}: "
-                            f"{d['explanation']}")
+                            f"{plain(d['explanation'])}")
         with st.expander(f"Change history ({len(ev.history)})", icon=":material/history:"):
             st.dataframe(pd.DataFrame(ev.history), hide_index=True, alt=f"Change history of memory M{m['id']}")
 

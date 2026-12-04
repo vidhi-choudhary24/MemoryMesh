@@ -6,6 +6,7 @@ Nothing is ever deleted: old values change status and the change is written to
 memory_history.
 """
 import logging
+import sqlite3
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -16,6 +17,30 @@ from .models import Claim, Decision
 from .normalize import attribute_kind, entity_key, value_key
 
 logger = logging.getLogger(__name__)
+
+# One note is a few sentences. The limit keeps notes reviewable and bounds what is sent to the AI;
+# longer text should be split into separate notes. Counted after trimming spaces at both ends.
+MAX_NOTE_CHARS = 2000
+
+
+def note_length_error(text: str) -> Optional[str]:
+    """The message for a note that is too long, or None when its length is fine."""
+    length = len((text or "").strip())
+    if length <= MAX_NOTE_CHARS:
+        return None
+    return (f"This note is {length:,} characters long; the limit is {MAX_NOTE_CHARS:,}. "
+            "Split it into shorter notes.")
+
+
+def _record_save_failure(conn, observation_id: int, exc: Exception) -> None:
+    error = f"Saving to memory failed ({type(exc).__name__}: {exc}). No memory was changed."
+    try:
+        with conn:
+            conn.execute("UPDATE observations SET extraction_method = 'failed', extraction_error = ? WHERE id = ?",
+                         (error, observation_id))
+    except sqlite3.Error:
+        # The database is still failing: the text stays stored without a status
+        logger.exception("Could not record the failed save on observation %s", observation_id)
 
 
 @dataclass
@@ -173,6 +198,9 @@ def ingest(conn, text: str, source_name: str = "Me", trust_level: str = "normal"
     text = (text or "").strip()
     if not text:
         return IngestReport(None, "failed", error="Please enter some text.")
+    too_long = note_length_error(text)
+    if too_long:                                    # refused before anything is stored or sent to the AI
+        return IngestReport(None, "failed", error=too_long)
     observed_at = observed_at or db.now_iso()
     if len(observed_at) == 10:
         observed_at += "T09:00:00"
@@ -197,27 +225,34 @@ def ingest(conn, text: str, source_name: str = "Me", trust_level: str = "normal"
         return IngestReport(observation["id"], "failed", error=error)
     report = IngestReport(observation["id"], result.method, warning=result.warning, error=result.error)
 
-    with conn:
-        conn.execute("UPDATE observations SET extraction_method = ?, extraction_error = ? WHERE id = ?",
-                     (result.method, result.error, observation["id"]))
-        if result.error:
-            return report   # Nothing is changed in memory when extraction fails
+    try:
+        with conn:
+            conn.execute("UPDATE observations SET extraction_method = ?, extraction_error = ? WHERE id = ?",
+                         (result.method, result.error, observation["id"]))
+            if result.error:
+                return report   # Nothing is changed in memory when extraction fails
 
-        for claim in result.claims:
-            key = entity_key(claim.entity)
-            entity = db.get_or_create_entity(conn, claim.entity, key or "it")
-            claim.entity = entity["name"]
-            active = _active(conn, entity["id"], claim.attribute)
-            same_scope = [r for r in active if r["scope"] == claim.scope]
-            other_scopes = [r for r in active if r["scope"] != claim.scope]
-            others = conn.execute(
-                "SELECT 1 FROM memories WHERE attribute = ? AND entity_id != ? AND status = 'active' LIMIT 1",
-                (claim.attribute, entity["id"])).fetchone() is not None
-            history = conn.execute(
-                db.MEMORY_SELECT + " WHERE m.entity_id = ? AND m.attribute = ? AND m.scope = ? "
-                "AND m.status = 'historical'", (entity["id"], claim.attribute, claim.scope)).fetchall()
-            decision = decide(claim, source["trust_level"], same_scope, other_scopes, others, history)
-            report.outcomes.append(apply_decision(conn, decision, claim, entity["id"], observation, source))
+            for claim in result.claims:
+                key = entity_key(claim.entity)
+                entity = db.get_or_create_entity(conn, claim.entity, key or "it")
+                claim.entity = entity["name"]
+                active = _active(conn, entity["id"], claim.attribute)
+                same_scope = [r for r in active if r["scope"] == claim.scope]
+                other_scopes = [r for r in active if r["scope"] != claim.scope]
+                others = conn.execute(
+                    "SELECT 1 FROM memories WHERE attribute = ? AND entity_id != ? AND status = 'active' LIMIT 1",
+                    (claim.attribute, entity["id"])).fetchone() is not None
+                history = conn.execute(
+                    db.MEMORY_SELECT + " WHERE m.entity_id = ? AND m.attribute = ? AND m.scope = ? "
+                    "AND m.status = 'historical'", (entity["id"], claim.attribute, claim.scope)).fetchall()
+                decision = decide(claim, source["trust_level"], same_scope, other_scopes, others, history)
+                report.outcomes.append(apply_decision(conn, decision, claim, entity["id"], observation, source))
+    except Exception as exc:
+        # The memory step above runs in one transaction, which SQLite has rolled back: no memory,
+        # entity or decision from this text was kept. Mark the stored text as failed (never leave it
+        # looking unprocessed), then let the caller report the failure.
+        _record_save_failure(conn, observation["id"], exc)
+        raise
     return report
 
 

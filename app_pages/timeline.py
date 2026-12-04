@@ -31,19 +31,19 @@ rows = conn.execute(db.MEMORY_SELECT + " WHERE e.name = ? AND m.attribute = ? "
 
 for scope in sorted({r["scope"] for r in rows}):
     st.space("small")
-    ui.section(f"{entity} · {attribute_label(attribute)} · *{scope}*")
+    ui.section(f"{ui.plain(entity)} · {attribute_label(attribute)} · *{ui.plain(scope)}*")
     for r in [x for x in rows if x["scope"] == scope]:
         why = conn.execute("SELECT * FROM decisions WHERE memory_id = ? ORDER BY id", (r["id"],)).fetchall()
         when, body = st.columns([1, 5], gap="medium")
         when.markdown(f"**{(r['valid_from'] or '—')[:10]}**")
         with body:
-            st.markdown(f"{ui.status_pill(r['status'])} **{r['value']}**  ·  valid **{ui.valid_period(r)}**"
-                        f"  ·  M{r['id']} · from {r['source_name']}")
+            st.markdown(f"{ui.status_pill(r['status'])} **{ui.plain(r['value'])}**  ·  valid **{ui.valid_period(r)}**"
+                        f"  ·  M{r['id']} · from {ui.plain(r['source_name'])}")
             for d in why:
                 phrase = DECISION_PHRASES.get(d["decision"], d["decision"].lower())
                 st.caption(f"{phrase[0].upper()}{phrase[1:]}. "
                            f"{ui.decision_badge(d['decision'], d['sub_type'])} ({d['decided_by']}): "
-                           f"{d['explanation']}")
+                           f"{ui.plain(d['explanation'])}")
 
 st.divider()
 ui.section("Change log", "Every field MemoryMesh ever changed for this attribute, in order.")
