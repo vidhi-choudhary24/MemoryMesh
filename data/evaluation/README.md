@@ -140,7 +140,7 @@ There are two ways to feed a note:
 In Windows PowerShell, from the project root (the folder that contains `app.py`):
 
 ```powershell
-.\.venv\Scripts\Activate.ps1
+..\..\.venv\Scripts\Activate.ps1
 python data\evaluation\validate.py
 ```
 
