@@ -1,0 +1,45 @@
+
+100 notes -> 97 memories, 35 subjects, 116 KiB; built in 0.06 s (0.6021 ms per note)
+  operation                     median ms    p95 ms    p99 ms  first ms  peak KiB
+  capture_preview_note              3.595     5.239         -     4.191     225.5
+  capture_preview_dependency        3.766     4.813         -     4.650     226.6
+  ingest_note                       0.835     0.873         -     1.015      13.6
+  ingest_dependency                 0.614     0.667         -     0.620       7.3
+  decision_engine                   0.016     0.018         -     0.040       2.0
+  retrieval_current                 0.765     0.854         -     3.868       5.1
+  retrieval_as_of                   0.796     0.841         -     1.512       4.4
+  retrieval_history                 1.068     1.303         -     0.931       5.9
+  retrieval_known_at                1.051     1.387         -     1.803       5.4
+  dependency_impact                 0.533     0.578         -     0.843      35.7
+  confidence_all_active             5.249     6.248         -     4.836     117.0
+  confidence_with_impact            5.199     5.969         -     5.873     122.1
+  graph_build                       1.941     2.100         -     2.327     197.4
+  graph_build_and_render            1.917     2.522         -     2.277     197.4
+  source_reliability_update    not implemented
+  audit_event_write            not implemented
+  audit_chain_verify           not implemented
+
+1000 notes -> 946 memories, 330 subjects, 644 KiB; built in 0.953 s (0.953 ms per note)
+  operation                     median ms    p95 ms    p99 ms  first ms  peak KiB
+  capture_preview_note             28.348    33.203         -    31.651    2162.8
+  capture_preview_dependency       32.415    40.326         -    29.746    2163.8
+  ingest_note                       1.463     1.770         -     1.640      28.6
+  ingest_dependency                 0.989     1.605         -     0.940      22.2
+  decision_engine                   0.018     0.019         -     0.042       2.0
+  retrieval_current                 6.906     8.726         -    41.463     114.0
+  retrieval_as_of                   7.222    10.031         -     7.376      97.0
+  retrieval_history                 7.068     8.373         -     7.299      78.0
+  retrieval_known_at               28.896    30.097         -    28.695      97.0
+  dependency_impact                 9.920    12.309         -    10.674     352.7
+  confidence_all_active           110.063   122.356         -   111.584    1030.9
+  confidence_with_impact          147.894   223.561         -   121.458    1087.0
+  graph_build                      23.259    35.406         -    25.008    2020.1
+  graph_build_and_render           26.552    74.211         -    29.794    2020.1
+  source_reliability_update    not implemented
+  audit_event_write            not implemented
+  audit_chain_verify           not implemented
+
+Cold start (import in a new process): median 716.3 ms over 5 runs
+Provider calls attempted: 0; actual provider tokens: 0
+
+JSON written to C:\Users\HP\.claude\jobs\4c518fad\tmp\bench_run.json

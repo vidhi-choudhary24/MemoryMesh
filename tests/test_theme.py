@@ -12,7 +12,6 @@ Not checked here: the browser remembering the choice. Streamlit stores it in the
 storage (per page address), which AppTest does not run; it was measured in a real browser instead
 (see the Phase 1.5 report).
 """
-import ast
 import re
 import tomllib
 
@@ -65,7 +64,7 @@ def test_every_text_and_surface_pair_is_readable(mode):
 
 
 def test_fonts_are_bundled_so_the_app_works_offline():
-    assert THEME["font"] == "sans-serif" and THEME["headingFont"] == "serif" and THEME["codeFont"] == "monospace"
+    assert THEME["font"] == "sans-serif" and THEME["headingFont"] == "sans-serif" and THEME["codeFont"] == "monospace"
     raw = (config.ROOT / ".streamlit" / "config.toml").read_text(encoding="utf-8")
     assert "http://" not in raw and "https://" not in raw and "fontFaces" not in raw
 
@@ -97,9 +96,23 @@ def test_no_page_hard_codes_colours_html_or_css():
 
 
 def test_navigation_uses_plain_language():
-    tree = ast.parse((config.ROOT / "app.py").read_text(encoding="utf-8"))
-    titles = {ast.literal_eval(call.args[0]): ast.literal_eval(call.args[1]) for call in ast.walk(tree)
-              if isinstance(call, ast.Call) and getattr(call.func, "id", "") == "page"}
+    # The page lists live in ui/navigation.py, one per workspace; app.py builds the navigation from them
+    from ui import state
+    from ui.navigation import PAGES
+
+    def titles_of(workspace):
+        return {spec.path: spec.title for section in PAGES[workspace].values() for spec in section}
+    assert titles_of(state.DEPENDENCY) == {
+        "app_pages/dependency_overview.py": "Dependency overview",
+        "app_pages/capture.py": "Add or link subjects",
+        "app_pages/graph.py": "Dependency graph",
+        "app_pages/dependencies.py": "Manage dependencies",
+        "app_pages/revalidation.py": "Impact & revalidation",
+        "app_pages/intelligence.py": "Things to review",
+        "app_pages/ask.py": "Ask about dependencies",
+        "app_pages/settings.py": "Settings & privacy",
+    }
+    titles = titles_of(state.STANDARD)
     assert titles == {
         "app_pages/overview.py": "Home",
         "app_pages/capture.py": "Add something to remember",

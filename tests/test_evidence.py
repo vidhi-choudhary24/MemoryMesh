@@ -87,6 +87,19 @@ def test_library_shows_the_evidence_panel(app):
     assert "Supported by 2 observation(s) from 2 source(s)" in text
     assert "First source: **Ops** (trust: verified)" in text
 
+def test_evidence_panel_shows_support_assessment(app):
+    app.switch_page("app_pages/library.py").run()
+    details = next(s for s in app.selectbox if s.label == "Inspect evidence for")
+    details.set_value("M2").run()
+
+    assert not app.exception
+    text = page_text(app)
+
+    assert "Support" in text
+    assert "Supported" in text
+    assert "Not 'well supported'" in text
+    assert "Sources: **Ops** (verified)" in text
+    assert "not confirmed by a reviewer" in text
 
 def test_answer_evidence_can_be_inspected(app):
     app.switch_page("app_pages/ask.py").run()
@@ -98,3 +111,21 @@ def test_answer_evidence_can_be_inspected(app):
     assert "**Original text:** Server A migrated to Python 3.12 in production on 2026-06-01." in page_text(app)
     app.run()                                                        # the answer stays while inspecting evidence
     assert "[M2]" in page_text(app)
+
+def test_ask_page_shows_support_reasons(app):
+    app.switch_page("app_pages/ask.py").run()
+    app.text_input[0].set_value(
+        "What Python version does Server A use in production?"
+    ).run()
+
+    next(b for b in app.button if b.label == "Ask").click().run()
+
+    assert not app.exception
+
+    text = page_text(app)
+    captions = " ".join(c.value for c in app.caption)
+
+    assert "HOW WELL EACH IS SUPPORTED" in captions
+    assert "Supported" in text
+    assert "Not 'well supported'" in text
+    assert "only one source that is not unverified" in text

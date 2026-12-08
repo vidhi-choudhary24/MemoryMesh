@@ -33,6 +33,10 @@ DB_PATH = resolve_db_path(os.getenv("MEMORYMESH_DB", "data/memorymesh.db"))
 # never the one above.
 DEMO_DB_PATH = resolve_db_path(os.getenv("MEMORYMESH_DEMO_DB", "data/memorymesh_demo.db"))
 
+# A third, separate database for the Dependency intelligence workspace. It must be a different file
+# from the two above (memorymesh/workspaces.py refuses to open it otherwise).
+DEPENDENCY_DB_PATH = resolve_db_path(os.getenv("MEMORYMESH_DEPENDENCY_DB", "data/dependency_workspace.db"))
+
 # How facts are pulled out of text:
 #   auto  = try the AI first, fall back to simple rules if the AI is unavailable
 #   llm   = AI only (show an error if the AI is unavailable)

@@ -4,10 +4,30 @@ Colours live in .streamlit/config.toml (one palette per Light / Dark mode). Page
 through Streamlit's named colours (":green-badge[...]"), so every badge follows the mode the reader
 chose. This module maps MemoryMesh concepts onto those names, and holds the plain-language wording
 used in the main interface; the formal decision labels stay visible in detailed views.
+
+The brand assets (logo, icon, illustrations) are SVG files in assets/branding/; BRAND names them.
 """
+from pathlib import Path
 
 TAGLINE = "Memory that understands change."
 POSITIONING = "An intelligent memory operating system"
+LOCKUP_TAGLINE = "Conflict-aware AI memory"
+
+# ---- Brand assets (assets/branding/). Logos come in a dark-page and a light-page version. ----
+_BRANDING = Path(__file__).resolve().parent.parent / "assets" / "branding"
+BRAND = {
+    "header": {"dark": _BRANDING / "logos" / "memorymesh-logo-header-dark.svg",
+               "light": _BRANDING / "logos" / "memorymesh-logo-header-light.svg"},
+    "lockup": {"dark": _BRANDING / "logos" / "memorymesh-logo-dark.svg",
+               "light": _BRANDING / "logos" / "memorymesh-logo-light.svg"},
+    "symbol": {"dark": _BRANDING / "logos" / "memorymesh-symbol.svg",
+               "light": _BRANDING / "logos" / "memorymesh-symbol-light.svg"},
+    "favicon": _BRANDING / "icons" / "favicon-64.png",
+}
+# Text-free illustrations; each reads on both the dark and the light page
+ILLUSTRATIONS = {name: _BRANDING / "illustrations" / f"{name}.svg"
+                 for name in ("conflict-resolution", "dependency-graph", "memory-timeline", "revalidation",
+                              "ask-retrieval")}
 
 # ---- Formal decision vocabulary (kept in badges, evidence and technical details) ----
 DECISION_COLOURS = {"REPLACE": "blue", "MODIFY": "violet", "COEXIST": "green", "REJECT": "red", "REVIEW": "orange"}
@@ -36,15 +56,22 @@ STATUS_COLOURS = {"active": "green", "historical": "gray", "corrected": "gray",
 STATUS_LABELS = {"active": "Active", "historical": "Historical", "corrected": "Corrected",
                  "pending_review": "Pending review", "rejected": "Rejected"}
 
+# ---- Support labels (memorymesh.confidence): words with a colour, never a number ----
+SUPPORT_COLOURS = {"well_supported": "green", "supported": "blue", "needs_attention": "orange"}
+SUPPORT_ICONS = {"well_supported": "verified", "supported": "check_circle", "needs_attention": "priority_high"}
+
 # ---- Graph colours (Graphviz draws outside Streamlit's theme, so it gets one palette per mode;
 #      the values match .streamlit/config.toml) ----
 GRAPH_PALETTES = {
-    "light": {"text": "#1E1C18", "muted": "#6B655A", "edge": "#8C8577", "entity_fill": "#E4E8D4",
-              "entity_line": "#55602F", "memory_fill": "#FAF7F0",
-              "status": {"active": "#4D7340", "historical": "#6B655A", "corrected": "#6B655A",
-                         "pending_review": "#B0502A", "rejected": "#A23B2C"}},
-    "dark": {"text": "#EFEAE0", "muted": "#A8A194", "edge": "#8A8478", "entity_fill": "#2E3324",
-             "entity_line": "#9CBB86", "memory_fill": "#1B1A17",
-             "status": {"active": "#9CBB86", "historical": "#A8A194", "corrected": "#A8A194",
-                        "pending_review": "#E0956A", "rejected": "#E58C78"}},
+    # dependency: DEPENDS_ON edges, in the theme's named blue (no other graph edge uses it)
+    "light": {"dependency": "#1D4ED8",
+              "text": "#0B1026", "muted": "#475569", "edge": "#94A3B8", "entity_fill": "#DDE6FB",
+              "entity_line": "#2563EB", "memory_fill": "#F8FAFC",
+              "status": {"active": "#047857", "historical": "#475569", "corrected": "#475569",
+                         "pending_review": "#C2410C", "rejected": "#B91C1C"}},
+    "dark": {"dependency": "#60A5FA",
+             "text": "#E2E8F0", "muted": "#94A3B8", "edge": "#475569", "entity_fill": "#1B2550",
+             "entity_line": "#06E5FF", "memory_fill": "#050816",
+             "status": {"active": "#34D399", "historical": "#94A3B8", "corrected": "#94A3B8",
+                        "pending_review": "#FB923C", "rejected": "#F87171"}},
 }

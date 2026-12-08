@@ -140,9 +140,12 @@ There are two ways to feed a note:
 In Windows PowerShell, from the project root (the folder that contains `app.py`):
 
 ```powershell
-..\..\.venv\Scripts\Activate.ps1
+.\.venv\Scripts\Activate.ps1          # the project's virtual environment (see the main README)
 python data\evaluation\validate.py
 ```
+
+If your virtual environment is somewhere else, activate that one instead; `validate.py` needs only the
+packages in `requirements.txt`.
 
 `validate.py` runs every scenario twice, both times in fresh in-memory databases: first with the saved
 claims, then from the sentences. For every step it checks:

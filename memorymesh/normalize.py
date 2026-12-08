@@ -82,14 +82,46 @@ def normalize_attribute(name: str) -> str:
     return ATTRIBUTE_SYNONYMS.get(snake, snake)
 
 
+# Dependencies: "App Nimbus depends on Server Orion for its Python version" is stored as an ordinary memory,
+#   entity = App Nimbus, attribute = depends_on_python_version, value = Server Orion (the upstream entity).
+# An entity can depend on several upstream entities at once, so these attributes are multi-valued.
+# They are kept out of ATTRIBUTES on purpose: ATTRIBUTES drives the AI extraction prompt and the words
+# retrieval recognises in questions, and dependencies are not extracted from free text (only stored from
+# structured claims). The decision engine sees them through attribute_kind / attribute_label / value_key.
+DEPENDENCY_ATTRIBUTES = {
+    "depends_on_python_version": {"label": "Depends on (Python version)", "kind": "multi",
+                                  "upstream_attribute": "python_version"},
+    "depends_on_nodejs_version": {"label": "Depends on (Node.js version)", "kind": "multi",
+                                  "upstream_attribute": "nodejs_version"},
+    "depends_on_database_host": {"label": "Depends on (database host)", "kind": "multi",
+                                 "upstream_attribute": "database_host"},
+    "depends_on_os_version": {"label": "Depends on (operating system)", "kind": "multi",
+                              "upstream_attribute": "os_version"},
+}
+
+
+def is_dependency_attribute(attribute: str) -> bool:
+    return attribute in DEPENDENCY_ATTRIBUTES
+
+
+def upstream_attribute(attribute: str):
+    """'depends_on_python_version' -> 'python_version': the upstream attribute a dependency watches.
+    None for any attribute that is not a dependency."""
+    return DEPENDENCY_ATTRIBUTES.get(attribute, {}).get("upstream_attribute")
+
+
+def _attribute_info(attribute: str) -> dict:
+    return ATTRIBUTES.get(attribute) or DEPENDENCY_ATTRIBUTES.get(attribute) or {}
+
+
 def attribute_kind(attribute: str) -> str:
     # Unknown attributes are treated as single-valued: the safest choice,
     # because a different value then goes to REVIEW instead of being added silently.
-    return ATTRIBUTES.get(attribute, {}).get("kind", "single")
+    return _attribute_info(attribute).get("kind", "single")
 
 
 def attribute_label(attribute: str) -> str:
-    return ATTRIBUTES.get(attribute, {}).get("label", attribute.replace("_", " ").capitalize())
+    return _attribute_info(attribute).get("label", attribute.replace("_", " ").capitalize())
 
 
 def normalize_scope(scope) -> str:
@@ -109,6 +141,8 @@ def value_key(attribute: str, value: str) -> str:
         dates = parse_dates(text, "2000-01-01")
         if dates:
             return dates[0]
+    if attribute in DEPENDENCY_ATTRIBUTES:          # the value names an entity: 'Server-Orion' = 'server orion'
+        return entity_key(text.strip(" ."))
     if attribute in ("python_version", "nodejs_version", "os_version"):
         match = re.search(r"\d+(?:\.\d+)*", text)
         if match:

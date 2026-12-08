@@ -12,7 +12,7 @@ from ui.theme import DECISION_PHRASES
 conn = state.conn()
 ui.page_header("Remember", "How things *changed*",
                "Pick a subject and what you want to follow. Each value appears when it became true; when "
-               "something newer arrived, the older value was kept and closed, never erased.")
+               "something newer arrived, the older value was kept and closed, never erased.", art="memory-timeline")
 
 names = db.entity_names(conn)
 if not names:

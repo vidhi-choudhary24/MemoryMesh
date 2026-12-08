@@ -11,7 +11,7 @@ ui.page_header("Settings", "Settings *& privacy*",
                "MemoryMesh is local-first. Your memories live in a file on this computer, and you can see "
                "exactly when anything is sent elsewhere.")
 
-path = state.stores()[state.current_store()]
+path = state.all_stores()[state.current_store()]
 tables = ["memories", "entities", "sources", "observations", "decisions", "evidence", "memory_history"]
 counts = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in tables}
 configured = llm.is_configured()
@@ -43,7 +43,8 @@ with right:
     ui.section("Where your memories live")
     st.markdown(f"Showing **{state.current_store()}**: the file `{path.name}` in the project's "
                 f"`{path.parent.name}` folder.")
-    st.caption("Your memories and the demo are separate files. Demo replays refuse to run against your memory.")
+    st.caption("Your memories, the demo sandbox and the dependency workspace are three separate files. Demo "
+               "replays refuse to run against your memory.")
     st.dataframe({"Table": list(counts), "Rows": list(counts.values())}, hide_index=True,
                  alt="Number of rows in each table of the selected database")
 

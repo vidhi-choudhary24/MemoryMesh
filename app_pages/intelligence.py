@@ -14,7 +14,7 @@ conn = state.conn()
 pending = open_reviews(conn)
 ui.page_header("Understand", "Things *to review*",
                "When new information conflicts with what is known and the evidence does not settle it, "
-               "MemoryMesh does not guess. It keeps both sides here until you decide.")
+               "MemoryMesh does not guess. It keeps both sides here until you decide.", art="revalidation")
 
 if not pending:
     st.success("Nothing is waiting for review. Memory is consistent.", icon=":material/task_alt:")
@@ -53,8 +53,12 @@ for item in pending:
         note = st.text_input("Note (optional)", key=f"note_{item['id']}",
                              placeholder="Why you decided this, for the record")
         if st.button("Save decision", key=f"save_{item['id']}", type="primary", icon=":material/gavel:"):
+            store = state.current_store()
             try:
-                result = resolve_review(conn, item["id"], choice, note)
+                # Under the app's write lock, on a dedicated connection: the 'still waiting for review' and
+                # safety checks and the decision are one operation, so two reviewers cannot both resolve it
+                with state.write_connection(store) as writer:
+                    result = resolve_review(writer, item["id"], choice, note)
             except UnsafeReviewAction as exc:
                 st.warning(str(exc), icon=":material/warning:")
             except (sqlite3.Error, ValueError) as exc:

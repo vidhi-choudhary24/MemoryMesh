@@ -49,7 +49,7 @@ TEXT:
 class ExtractionResult:
     def __init__(self, claims, method, warning=None, error=None):
         self.claims = claims      # list[Claim]
-        self.method = method      # 'llm', 'rules', 'demo' or 'failed'
+        self.method = method      # 'llm', 'rules', 'demo', 'structured' or 'failed'
         self.warning = warning    # shown to the user, e.g. "AI unavailable, used rules"
         self.error = error        # set when nothing could be extracted
 
@@ -205,9 +205,15 @@ def _optional_text(raw: dict, key: str):
     return found if isinstance(found, str) else None
 
 
-def finalize_claim(raw: dict, text: str, observed_date: str) -> Claim:
+def finalize_claim(raw: dict, text: str, observed_date: str, signal_text: str = None) -> Claim:
     """Clean one raw claim and re-check its type and date against the original text.
-    Raises MalformedClaim if entity, attribute, value or scope is not text."""
+    Raises MalformedClaim if entity, attribute, value or scope is not text.
+
+    signal_text (structured claims only, see dependency_form): the words the person actually wrote, when
+    `text` also contains a generated description. Dates and the uncertainty, negation, correction, change
+    and previous-value signals are then read from signal_text alone, so a subject's name ('I think App')
+    is never read as a signal. Instructions are still looked for in both texts. None = read `text`."""
+    said = text if signal_text is None else signal_text
     entity = (_text_field(raw, "entity") or "it").strip()
     attribute = normalize_attribute(_text_field(raw, "attribute") or "")
     value = (_text_field(raw, "value") or "").strip()
@@ -216,7 +222,7 @@ def finalize_claim(raw: dict, text: str, observed_date: str) -> Claim:
     found_signals = []
 
     # Dates: trust a date only if it is really written in the text
-    text_dates = signals.parse_dates(text, observed_date)
+    text_dates = signals.parse_dates(said, observed_date)
     proposed = _optional_text(raw, "valid_from")
     proposed = proposed[:10] if proposed not in (None, "", "null") else None
     if proposed and attribute in DATE_VALUED and proposed == value_key(attribute, value):
@@ -234,10 +240,10 @@ def finalize_claim(raw: dict, text: str, observed_date: str) -> Claim:
 
     # Claim type: decided by words really present in the text
     proposed_type = raw_type if raw_type in CLAIM_TYPES else "statement"
-    uncertain = signals.find_uncertainty(text)
-    correction = signals.find_correction(text)
-    change = signals.find_change(text)
-    injection = signals.find_injection(text)
+    uncertain = signals.find_uncertainty(said)
+    correction = signals.find_correction(said)
+    change = signals.find_change(said)
+    injection = signals.find_injection(text) or signals.find_injection(said)
 
     if uncertain:
         claim_type = "uncertain"
@@ -256,7 +262,7 @@ def finalize_claim(raw: dict, text: str, observed_date: str) -> Claim:
             found_signals.append(f"AI said '{proposed_type}' but no such word is in the text")
     if injection:
         found_signals.append(f"instruction-like text: '{injection}'")
-    negated = signals.is_negated(text, value)
+    negated = signals.is_negated(said, value)
     if negated:
         found_signals.append(f"negation before '{value}'")
     if not approx:
@@ -264,7 +270,7 @@ def finalize_claim(raw: dict, text: str, observed_date: str) -> Claim:
 
     # "changed from db-01 to db-03": the previous value, read from the text itself (never from the AI)
     previous = re.search(r"\bfrom\s+([\w][\w\-.]*?)\s+to\s+" + re.escape(value.lower()) + r"(?![\w\-]|\.\w)",
-                         text.lower()) if value else None
+                         said.lower()) if value else None
     previous_value = previous.group(1) if previous else None
     if previous_value:
         found_signals.append(f"stated previous value: {previous_value}")
@@ -275,9 +281,20 @@ def finalize_claim(raw: dict, text: str, observed_date: str) -> Claim:
                  previous_value=previous_value)
 
 
-def _finalize_all(raw_claims: list, text: str, observed_date: str):
+def _is_dependency_claim(attribute: str) -> bool:
+    """'depends_on' or any 'depends_on_*' attribute: dependency links, which text extraction never creates."""
+    return attribute == "depends_on" or attribute.startswith("depends_on_")
+
+
+DEPENDENCY_FROM_TEXT = ("dependencies cannot be added through ordinary text extraction; they can only be "
+                        "stored as structured claims")
+
+
+def _finalize_all(raw_claims: list, text: str, observed_date: str, refused: list = None, signal_text: str = None):
     """Finalize every usable claim. Returns (claims, skipped): skipped describes each malformed claim.
-    A claim without a value is not malformed, just empty, and is left out silently (as before)."""
+    A claim without a value is not malformed, just empty, and is left out silently (as before).
+    Text extraction (AI or rules) passes `refused`: a dependency claim is then left out and described
+    there instead. Structured claims (demo_claims) pass nothing, so their dependencies are kept."""
     claims, skipped = [], []
     for number, raw in enumerate(raw_claims, 1):
         if not isinstance(raw, dict):
@@ -286,24 +303,43 @@ def _finalize_all(raw_claims: list, text: str, observed_date: str):
         if raw.get("value") in (None, "", "null"):
             continue
         try:
-            claims.append(finalize_claim(raw, text, observed_date))
+            claim = finalize_claim(raw, text, observed_date, signal_text=signal_text)
         except MalformedClaim as exc:
             skipped.append(f"claim {number}: {exc}")
+            continue
+        if refused is not None and _is_dependency_claim(claim.attribute):
+            refused.append(f"claim {number}: {claim.attribute}")
+            continue
+        claims.append(claim)
     return claims, skipped
 
 
+# How structured claims (demo_claims) are recorded: 'demo' for the saved demo scenario (the default),
+# 'structured' for claims a person entered in a structured form, such as a dependency.
+CLAIM_METHODS = ("demo", "structured")
+
+
 def extract(text: str, observed_date: str, known_entities: list, conn=None,
-            mode: str = None, demo_claims: list = None) -> ExtractionResult:
-    """Run extraction with the chosen mode and always return an ExtractionResult."""
+            mode: str = None, demo_claims: list = None, claims_method: str = "demo",
+            signal_text: str = None) -> ExtractionResult:
+    """Run extraction with the chosen mode and always return an ExtractionResult.
+    signal_text applies to structured 'structured' claims only (see finalize_claim)."""
+    if claims_method not in CLAIM_METHODS:
+        raise ValueError(f"Unknown method for structured claims: {claims_method!r}")
+    if signal_text is not None and (demo_claims is None or claims_method != "structured"):
+        raise ValueError("signal_text is only for structured claims (claims_method='structured').")
     mode = (mode or config.EXTRACTION_MODE).lower()
+    refused = []                          # dependency claims from text extraction (never stored)
     if demo_claims is not None:
-        (claims, skipped), method, warning = _finalize_all(demo_claims, text, observed_date), "demo", None
+        (claims, skipped), method, warning = (_finalize_all(demo_claims, text, observed_date,
+                                                            signal_text=signal_text), claims_method, None)
     elif mode == "rules":
         (claims, skipped), method, warning = (_finalize_all(extract_with_rules(text, known_entities), text,
-                                                            observed_date), "rules", None)
+                                                            observed_date, refused), "rules", None)
     else:
         try:
-            claims, skipped = _finalize_all(extract_with_llm(text, observed_date, conn), text, observed_date)
+            claims, skipped = _finalize_all(extract_with_llm(text, observed_date, conn), text, observed_date,
+                                            refused)
             if skipped and not claims:
                 # Every claim was malformed: the AI answer is unusable, same path as any other AI failure
                 raise LLMError(f"The AI answer contained only malformed claims ({'; '.join(skipped)}).")
@@ -311,13 +347,21 @@ def extract(text: str, observed_date: str, known_entities: list, conn=None,
         except LLMError as exc:
             if mode == "llm":
                 return ExtractionResult([], "failed", error=str(exc))
-            claims, skipped = _finalize_all(extract_with_rules(text, known_entities), text, observed_date)
+            refused.clear()               # only the claims actually used are reported
+            claims, skipped = _finalize_all(extract_with_rules(text, known_entities), text, observed_date,
+                                            refused)
             method, warning = "rules", f"AI unavailable, used simple rules instead. ({exc})"
 
     if skipped:
         note = f"Skipped {len(skipped)} malformed claim(s): {'; '.join(skipped)}."
         warning = f"{warning} {note}" if warning else note
+    if refused:
+        note = f"Skipped {len(refused)} dependency claim(s): {DEPENDENCY_FROM_TEXT} ({'; '.join(refused)})."
+        warning = f"{warning} {note}" if warning else note
     if not claims:
+        if refused:
+            return ExtractionResult([], method, warning,
+                                    error=f"Nothing was saved: {DEPENDENCY_FROM_TEXT}.")
         return ExtractionResult([], method, warning,
                                 error="No facts were found in this text. Try a simpler, more "
                                       "specific sentence (e.g. 'Server A uses Python 3.12 in production').")

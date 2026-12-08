@@ -1,23 +1,27 @@
 """Reusable presentation components. Every value shown comes from the caller (the database);
 these functions only decide how it looks.
 
-Editorial conventions used across pages:
+Design conventions used across pages (the MemoryMesh brand, built only from Streamlit's own elements
+and the theme in .streamlit/config.toml: no custom CSS or HTML):
   * a small kicker line above each title (section name, and the demo marker in the sandbox);
-  * a serif display title, with italics only where they add a voice ("Add something *to remember*");
-  * a short lede set at a readable measure (about two thirds of the page width);
-  * lists separated by space and hairlines rather than stacks of identical cards.
+  * a bold sans-serif display title, with italics only where they add a voice ("Add something *to remember*");
+  * a short lede set at a readable measure, with the page's brand illustration beside it when it has one;
+  * figures in bordered metric cards with an icon; lists separated by space and hairlines.
 """
 import re
 
 import pandas as pd
 import streamlit as st
 
+from memorymesh import confidence, dependency_impact
 from memorymesh.normalize import attribute_label
 
 from . import state
-from .theme import DECISION_COLOURS, DECISION_ICONS, DECISION_PHRASES, STATUS_COLOURS, STATUS_LABELS
+from .theme import (DECISION_COLOURS, DECISION_ICONS, DECISION_PHRASES, ILLUSTRATIONS, STATUS_COLOURS,
+                    STATUS_LABELS, SUPPORT_COLOURS, SUPPORT_ICONS)
 
 DEMO_MARKER = ":orange-badge[:material/science: Demo sandbox]"
+DEPENDENCY_MARKER = ":blue-badge[:material/account_tree: Dependency workspace]"
 
 # Showing stored text literally inside Markdown (checked in a browser against Streamlit 1.68):
 # - These characters start Markdown or Streamlit syntax anywhere in a line and are backslash-escaped:
@@ -82,14 +86,40 @@ def plain(text) -> str:
     return "  \n".join(_escape_line(line.rstrip()) if line.strip() else "\u00a0" for line in lines)
 
 
-def page_header(kicker: str, title: str, lede: str) -> None:
-    """Kicker, display title and lede. In the sandbox the kicker carries a visible demo marker."""
-    marker = f"  {DEMO_MARKER}" if state.using_demo() else ""
-    st.caption(f"{kicker.upper()}{marker}")
-    st.title(title)
-    measure, _ = st.columns([2, 1])
-    measure.markdown(lede)
+def illustration(name: str, where=st) -> None:
+    """One of the brand illustrations (ui.theme.ILLUSTRATIONS). They are decorative: the page's text
+    says the same thing, so screen readers skip them (empty alt)."""
+    where.image(str(ILLUSTRATIONS[name]), width="stretch", alt="")
+
+
+def page_header(kicker: str, title: str, lede: str, art: str = "") -> None:
+    """Kicker, display title and lede, with the page's brand illustration on the right when art names
+    one. In the sandbox and the dependency workspace the kicker carries a visible marker, so a page
+    shared by both workspaces always shows which database it is reading."""
+    marker = (f"  {DEMO_MARKER}" if state.using_demo()
+              else f"  {DEPENDENCY_MARKER}" if state.using_dependency_workspace() else "")
+    if art:
+        words, picture = st.columns([5, 2], gap="large", vertical_alignment="center")
+        with words:
+            st.caption(f"{kicker.upper()}{marker}")
+            st.title(title)
+            st.markdown(lede)
+        illustration(art, picture)
+    else:
+        st.caption(f"{kicker.upper()}{marker}")
+        st.title(title)
+        measure, _ = st.columns([2, 1])
+        measure.markdown(lede)
     st.space("small")
+
+
+def flow_strip(steps) -> None:
+    """How a workflow moves, as a row of numbered steps: (Material icon, title, one-line description).
+    The steps describe what the app really does; they are not links or controls."""
+    for number, (column, (icon, title, body)) in enumerate(zip(st.columns(len(steps)), steps), start=1):
+        with column.container(border=True, height="stretch"):
+            st.markdown(f":material/{icon}: **{number} · {title}**")
+            st.caption(body)
 
 
 def section(title: str, note: str = "") -> None:
@@ -122,14 +152,85 @@ def status_pill(status: str) -> str:
     return f":{STATUS_COLOURS.get(status, 'gray')}-badge[{STATUS_LABELS.get(status, status)}]"
 
 
-def stat_tile(label: str, value, help: str) -> None:
-    st.metric(label, value, help=help)
+def support_badge(label) -> str:
+    """Markdown for a support label badge, e.g. Well supported. A memory that is not current has no
+    label: it gets a neutral 'Not current' badge instead."""
+    if label not in confidence.LABELS:
+        return ":gray-badge[Not current]"
+    return f":{SUPPORT_COLOURS[label]}-badge[:material/{SUPPORT_ICONS[label]}: {confidence.LABELS[label]}]"
 
 
-def empty_state(title: str, body: str, icon: str = "inbox") -> None:
+
+def support_reasons(assessment) -> str:
+    """The reasons behind a label as a Markdown list. Reasons quote stored values, so each is shown literally."""
+    return "\n".join(f"- {plain(reason)}" for reason in assessment.reasons)
+
+
+def support_details(assessment) -> str:
+    """Each part of the assessment on its own line: how it was read, the sources, the reviewer."""
+    a = assessment
+    sources = ", ".join(
+        f"**{plain(s.name)}** ({s.trust}"
+        + (f", {s.observations} notes" if s.observations > 1 else "")
+        + ")"
+        for s in a.sources
+    )
+    reviewer = (
+        f"confirmed on {a.human_confirmations[-1]['created_at'][:10]}"
+        if a.human_confirmed
+        else "not confirmed by a reviewer"
+    )
+    return (
+        f"- How it was read: {a.extraction_basis}; start date "
+        f"{'estimated (no date was written)' if a.date_estimated else 'written in the text'}\n"
+        f"- Sources: {sources}\n"
+        f"- Reviewer: {reviewer}"
+    )
+
+
+
+SUPPORT_RULES_NOTE = f"{confidence.DISCLAIMER} How labels are chosen: {' '.join(confidence.RULES)}"
+
+
+def support_section(conn, memory_id: int, revalidation: dict = None) -> None:
+    """The support assessment of one memory: its label, the reasons for it, and each part separately.
+    Dependency revalidation is included; pass `revalidation` (memory id -> reasons) when the page has
+    already worked it out, so detection runs once per page."""
+    a = dependency_impact.assess_memory(conn, memory_id, revalidation)
+    if a is None:
+        return
+    st.markdown("##### Support")
+    st.markdown(support_badge(a.label))
+    st.markdown(support_reasons(a))
+    st.markdown(support_details(a))
+    st.caption(SUPPORT_RULES_NOTE)
+
+
+def stat_tile(label: str, value, help: str, icon: str = "") -> None:
+    """A figure in a bordered card, with an optional Material icon (a name such as "hub")."""
+    st.metric(label, value, help=help, border=True, icon=f":material/{icon}:" if icon else None)
+
+
+def stat_grid(tiles, per_row: int = 0) -> None:
+    """Figures as rows of equal cards. tiles: (label, value, help, icon). Up to four fit on one row;
+    more are laid out three to a row, so no card is left stretched alone on a row."""
+    per_row = per_row or (len(tiles) if len(tiles) <= 4 else 3)
+    for start in range(0, len(tiles), per_row):
+        for column, tile in zip(st.columns(per_row, gap="medium"), tiles[start:start + per_row]):
+            with column:
+                stat_tile(*tile)
+
+
+def empty_state(title: str, body: str, icon: str = "inbox", art: str = "") -> None:
+    """An empty state: what is missing and what to do next, with a brand illustration when art names one."""
     with st.container(border=True):
-        st.markdown(f"#### :material/{icon}: {title}")
-        st.markdown(body)
+        if art:
+            picture, words = st.columns([1, 3], gap="medium", vertical_alignment="center")
+            illustration(art, picture)
+        else:
+            words = st.container()
+        words.markdown(f"#### :material/{icon}: {title}")
+        words.markdown(body)
 
 
 def decision_item(d) -> None:
@@ -170,10 +271,11 @@ def valid_period(r) -> str:
 
 
 EXTRACTION_LABELS = {"llm": "AI extraction (Gemini), checked by MemoryMesh's rules",
-                     "rules": "Rule-based extraction (no AI)", "demo": "Saved demo claims, checked by the rules"}
+                     "rules": "Rule-based extraction (no AI)", "demo": "Saved demo claims, checked by the rules",
+                     "structured": "Structured entry (no AI), checked by the rules"}
 
 
-def evidence_panel(conn, memory_id: int) -> None:
+def evidence_panel(conn, memory_id: int, revalidation: dict = None) -> None:
     """Everything stored about where one memory came from and what happened to it."""
     from memorymesh.evidence import evidence_for
 
@@ -206,6 +308,7 @@ def evidence_panel(conn, memory_id: int) -> None:
                         f"- Extraction: {EXTRACTION_LABELS.get(ev.extraction_method, ev.extraction_method or 'unknown')}\n"
                         f"- Supported by {len(ev.supporting)} observation(s) from "
                         f"{len({s['source_name'] for s in ev.supporting})} source(s)")
+        support_section(conn, m["id"], revalidation)
         with st.expander(f"Supporting evidence ({len(ev.supporting)})", icon=":material/source:"):
             for s in ev.supporting:
                 st.markdown(f"- **{plain(s['source_name'])}** ({s['source_trust']}) · "

@@ -54,6 +54,12 @@ def load_questions() -> list:
     return json.loads((DEMO_DIR / "demo_questions.json").read_text(encoding="utf-8"))
 
 
+def load_dependency_questions() -> list:
+    """Example questions for the Dependency workspace (Ask about dependencies), written for the guided example in
+    its Act 2 state, with what each answer must and must not contain."""
+    return json.loads((DEMO_DIR / "dependency_questions.json").read_text(encoding="utf-8"))
+
+
 def run_event(conn, event: dict, use_saved_claims: bool = True, mode: str = None):
     """Ingest one demo event.
 

@@ -1,0 +1,879 @@
+[
+ {
+  "memory": "demo",
+  "question": "What Python version does Server A use in production?",
+  "query": {
+   "question": "What Python version does Server A use in production?",
+   "entity": "Server A",
+   "attribute": "python_version",
+   "scope": "production",
+   "date": null,
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [],
+   "intent": "current"
+  },
+  "text": "Current memory:\n- Server A (production) · Python version = **3.12** since 2026-05-25 [M2] (2 sources: SRE Lead, Config Scanner)",
+  "facts": [
+   2
+  ]
+ },
+ {
+  "memory": "demo",
+  "question": "What Python version does Server A use?",
+  "query": {
+   "question": "What Python version does Server A use?",
+   "entity": "Server A",
+   "attribute": "python_version",
+   "scope": null,
+   "date": null,
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [],
+   "intent": "current"
+  },
+  "text": "Current memory:\n- Server A (production) · Python version = **3.12** since 2026-05-25 [M2] (2 sources: SRE Lead, Config Scanner)\n- Server A (staging) · Python version = **3.10** since 2026-06-04 (approx.) [M3] (source: Ops Wiki)\n\nUnresolved (waiting for review, not counted as true):\n- Server A (staging) · Python version = 3.11 [M5], from Team Chat",
+  "facts": [
+   2,
+   3,
+   5
+  ]
+ },
+ {
+  "memory": "demo",
+  "question": "What Python version did Server A use in production on 2025-12-01?",
+  "query": {
+   "question": "What Python version did Server A use in production on 2025-12-01?",
+   "entity": "Server A",
+   "attribute": "python_version",
+   "scope": "production",
+   "date": "2025-12-01",
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [],
+   "intent": "as_of"
+  },
+  "text": "On 2025-12-01:\n- Server A (production) · Python version = **3.10** [M1] (valid 2025-01-10 → 2026-05-25 (start approx.))",
+  "facts": [
+   1
+  ]
+ },
+ {
+  "memory": "demo",
+  "question": "When did Server A's production Python version change?",
+  "query": {
+   "question": "When did Server A's production Python version change?",
+   "entity": "Server A",
+   "attribute": "python_version",
+   "scope": "production",
+   "date": null,
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [],
+   "intent": "history"
+  },
+  "text": "History:\n- Server A (production) · Python version = **3.10** [M1] valid 2025-01-10 → 2026-05-25 (start approx.) — historical\n- Server A (production) · Python version = **3.12** [M2] valid 2026-05-25 → now — active\n    - start date corrected from 2026-06-01 to 2026-05-25 (on 2026-06-10)",
+  "facts": [
+   1,
+   2
+  ]
+ },
+ {
+  "memory": "demo",
+  "question": "Did Server A ever use Python 2.7?",
+  "query": {
+   "question": "Did Server A ever use Python 2.7?",
+   "entity": "Server A",
+   "attribute": "python_version",
+   "scope": null,
+   "date": null,
+   "value": "2.7",
+   "value_candidates": [
+    "2.7"
+   ],
+   "unknown_entities": [],
+   "intent": "ever"
+  },
+  "text": "No. Memory has never accepted this. Claims that were received:\n- [M4] 2.7 from Unknown Forum was rejected: An unverified source says Server A · Python version · production = 2.7, which contradicts M2 (Server A · Python version · production = 3.12, from SRE Lead). Unverified sources cannot overturn existing memory, so the claim is rejected and memory is unchanged.",
+  "facts": [
+   4
+  ]
+ },
+ {
+  "memory": "demo",
+  "question": "What did MemoryMesh know about Server A's Python version on 2026-06-02?",
+  "query": {
+   "question": "What did MemoryMesh know about Server A's Python version on 2026-06-02?",
+   "entity": "Server A",
+   "attribute": "python_version",
+   "scope": null,
+   "date": "2026-06-02",
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [],
+   "intent": "known_at"
+  },
+  "text": "What MemoryMesh believed at the end of 2026-06-02:\n- Server A (production) · Python version = **3.10** [M1] (learned 2025-01-10 from Ops Wiki)\n\n(Limitation: this replays values and statuses; later date corrections are shown with their corrected dates.)",
+  "facts": [
+   1
+  ]
+ },
+ {
+  "memory": "demo",
+  "question": "What Python version does Server B use?",
+  "query": {
+   "question": "What Python version does Server B use?",
+   "entity": "Server B",
+   "attribute": "python_version",
+   "scope": null,
+   "date": null,
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [],
+   "intent": "current"
+  },
+  "text": "Current memory:\n- Server B (production) · Python version = **3.12** since 2026-06-08 (approx.) [M6] (source: Ops Wiki)",
+  "facts": [
+   6
+  ]
+ },
+ {
+  "memory": "demo",
+  "question": "What is Server A's database host?",
+  "query": {
+   "question": "What is Server A's database host?",
+   "entity": "Server A",
+   "attribute": "database_host",
+   "scope": null,
+   "date": null,
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [],
+   "intent": "current"
+  },
+  "text": "Current memory:\n- Server A · Database host = **db-01** since 2026-06-12 (approx.) [M7] (source: Ops Wiki)\n\nUnresolved (waiting for review, not counted as true):\n- Server A · Database host = db-02 [M8], from Network Wiki",
+  "facts": [
+   7,
+   8
+  ]
+ },
+ {
+  "memory": "demo",
+  "question": "Is Alice vegetarian?",
+  "query": {
+   "question": "Is Alice vegetarian?",
+   "entity": "Alice",
+   "attribute": "diet",
+   "scope": null,
+   "date": null,
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [],
+   "intent": "current"
+  },
+  "text": "Current memory:\n- Alice · Diet = **vegetarian** since 2026-06-15 (approx.) [M10] (source: Me)",
+  "facts": [
+   10
+  ]
+ },
+ {
+  "memory": "demo",
+  "question": "What is waiting for review?",
+  "query": {
+   "question": "What is waiting for review?",
+   "entity": null,
+   "attribute": null,
+   "scope": null,
+   "date": null,
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [],
+   "intent": "review"
+  },
+  "text": "2 item(s) are waiting for human review:\n- Server A (staging) · Python version = 3.11 [M5], from Team Chat\n- Server A · Database host = db-02 [M8], from Network Wiki",
+  "facts": [
+   5,
+   8
+  ]
+ },
+ {
+  "memory": "demo",
+  "question": "When did Server A's Python version change?",
+  "query": {
+   "question": "When did Server A's Python version change?",
+   "entity": "Server A",
+   "attribute": "python_version",
+   "scope": null,
+   "date": null,
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [],
+   "intent": "history"
+  },
+  "text": "History:\n- Server A (production) · Python version = **3.10** [M1] valid 2025-01-10 → 2026-05-25 (start approx.) — historical\n- Server A (production) · Python version = **3.12** [M2] valid 2026-05-25 → now — active\n    - start date corrected from 2026-06-01 to 2026-05-25 (on 2026-06-10)\n- Server A (staging) · Python version = **3.10** [M3] valid 2026-06-04 → now (start approx.) — active",
+  "facts": [
+   1,
+   2,
+   3
+  ]
+ },
+ {
+  "memory": "demo",
+  "question": "What was Server A's previous Python version?",
+  "query": {
+   "question": "What was Server A's previous Python version?",
+   "entity": "Server A",
+   "attribute": "python_version",
+   "scope": null,
+   "date": null,
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [],
+   "intent": "history"
+  },
+  "text": "History:\n- Server A (production) · Python version = **3.10** [M1] valid 2025-01-10 → 2026-05-25 (start approx.) — historical\n- Server A (production) · Python version = **3.12** [M2] valid 2026-05-25 → now — active\n    - start date corrected from 2026-06-01 to 2026-05-25 (on 2026-06-10)\n- Server A (staging) · Python version = **3.10** [M3] valid 2026-06-04 → now (start approx.) — active",
+  "facts": [
+   1,
+   2,
+   3
+  ]
+ },
+ {
+  "memory": "demo",
+  "question": "What Python version did Server A use before?",
+  "query": {
+   "question": "What Python version did Server A use before?",
+   "entity": "Server A",
+   "attribute": "python_version",
+   "scope": null,
+   "date": null,
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [],
+   "intent": "history"
+  },
+  "text": "History:\n- Server A (production) · Python version = **3.10** [M1] valid 2025-01-10 → 2026-05-25 (start approx.) — historical\n- Server A (production) · Python version = **3.12** [M2] valid 2026-05-25 → now — active\n    - start date corrected from 2026-06-01 to 2026-05-25 (on 2026-06-10)\n- Server A (staging) · Python version = **3.10** [M3] valid 2026-06-04 → now (start approx.) — active",
+  "facts": [
+   1,
+   2,
+   3
+  ]
+ },
+ {
+  "memory": "demo",
+  "question": "Show the history of Server A's Python version",
+  "query": {
+   "question": "Show the history of Server A's Python version",
+   "entity": "Server A",
+   "attribute": "python_version",
+   "scope": null,
+   "date": null,
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [],
+   "intent": "history"
+  },
+  "text": "History:\n- Server A (production) · Python version = **3.10** [M1] valid 2025-01-10 → 2026-05-25 (start approx.) — historical\n- Server A (production) · Python version = **3.12** [M2] valid 2026-05-25 → now — active\n    - start date corrected from 2026-06-01 to 2026-05-25 (on 2026-06-10)\n- Server A (staging) · Python version = **3.10** [M3] valid 2026-06-04 → now (start approx.) — active",
+  "facts": [
+   1,
+   2,
+   3
+  ]
+ },
+ {
+  "memory": "demo",
+  "question": "What Python version does Server A use in staging?",
+  "query": {
+   "question": "What Python version does Server A use in staging?",
+   "entity": "Server A",
+   "attribute": "python_version",
+   "scope": "staging",
+   "date": null,
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [],
+   "intent": "current"
+  },
+  "text": "Current memory:\n- Server A (staging) · Python version = **3.10** since 2026-06-04 (approx.) [M3] (source: Ops Wiki)\n\nUnresolved (waiting for review, not counted as true):\n- Server A (staging) · Python version = 3.11 [M5], from Team Chat",
+  "facts": [
+   3,
+   5
+  ]
+ },
+ {
+  "memory": "demo",
+  "question": "What Python version does Server A use in production or staging?",
+  "query": {
+   "question": "What Python version does Server A use in production or staging?",
+   "entity": "Server A",
+   "attribute": "python_version",
+   "scope": "production",
+   "date": null,
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [],
+   "intent": "current"
+  },
+  "text": "Current memory:\n- Server A (production) · Python version = **3.12** since 2026-05-25 [M2] (2 sources: SRE Lead, Config Scanner)",
+  "facts": [
+   2
+  ]
+ },
+ {
+  "memory": "demo",
+  "question": "Did Server A ever use Python 3.12?",
+  "query": {
+   "question": "Did Server A ever use Python 3.12?",
+   "entity": "Server A",
+   "attribute": "python_version",
+   "scope": null,
+   "date": null,
+   "value": "3.12",
+   "value_candidates": [
+    "3.12"
+   ],
+   "unknown_entities": [],
+   "intent": "ever"
+  },
+  "text": "Yes:\n- Server A (production) · Python version = 3.12 [M2] (valid 2026-05-25 → now, active)",
+  "facts": [
+   2
+  ]
+ },
+ {
+  "memory": "demo",
+  "question": "Did Server B ever use Python 3.11?",
+  "query": {
+   "question": "Did Server B ever use Python 3.11?",
+   "entity": "Server B",
+   "attribute": "python_version",
+   "scope": null,
+   "date": null,
+   "value": "3.11",
+   "value_candidates": [
+    "3.11"
+   ],
+   "unknown_entities": [],
+   "intent": "ever"
+  },
+  "text": "No. Nothing like that has ever been recorded.",
+  "facts": []
+ },
+ {
+  "memory": "demo",
+  "question": "What did MemoryMesh know about Server A's Python version on 2026-01-01?",
+  "query": {
+   "question": "What did MemoryMesh know about Server A's Python version on 2026-01-01?",
+   "entity": "Server A",
+   "attribute": "python_version",
+   "scope": null,
+   "date": "2026-01-01",
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [],
+   "intent": "known_at"
+  },
+  "text": "What MemoryMesh believed at the end of 2026-01-01:\n- Server A (production) · Python version = **3.10** [M1] (learned 2025-01-10 from Ops Wiki)\n\n(Limitation: this replays values and statuses; later date corrections are shown with their corrected dates.)",
+  "facts": [
+   1
+  ]
+ },
+ {
+  "memory": "demo",
+  "question": "What Python version did Server A use on 2026-03-01?",
+  "query": {
+   "question": "What Python version did Server A use on 2026-03-01?",
+   "entity": "Server A",
+   "attribute": "python_version",
+   "scope": null,
+   "date": "2026-03-01",
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [],
+   "intent": "as_of"
+  },
+  "text": "On 2026-03-01:\n- Server A (production) · Python version = **3.10** [M1] (valid 2025-01-10 → 2026-05-25 (start approx.))",
+  "facts": [
+   1
+  ]
+ },
+ {
+  "memory": "demo",
+  "question": "What is Server A's database host in production?",
+  "query": {
+   "question": "What is Server A's database host in production?",
+   "entity": "Server A",
+   "attribute": "database_host",
+   "scope": "production",
+   "date": null,
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [],
+   "intent": "current"
+  },
+  "text": "I have no stored memory that answers this. I won't guess.",
+  "facts": []
+ },
+ {
+  "memory": "demo",
+  "question": "Is anything waiting for review?",
+  "query": {
+   "question": "Is anything waiting for review?",
+   "entity": null,
+   "attribute": null,
+   "scope": null,
+   "date": null,
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [],
+   "intent": "review"
+  },
+  "text": "2 item(s) are waiting for human review:\n- Server A (staging) · Python version = 3.11 [M5], from Team Chat\n- Server A · Database host = db-02 [M8], from Network Wiki",
+  "facts": [
+   5,
+   8
+  ]
+ },
+ {
+  "memory": "demo",
+  "question": "Which conflicts are unresolved?",
+  "query": {
+   "question": "Which conflicts are unresolved?",
+   "entity": null,
+   "attribute": null,
+   "scope": null,
+   "date": null,
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [],
+   "intent": "review"
+  },
+  "text": "2 item(s) are waiting for human review:\n- Server A (staging) · Python version = 3.11 [M5], from Team Chat\n- Server A · Database host = db-02 [M8], from Network Wiki",
+  "facts": [
+   5,
+   8
+  ]
+ },
+ {
+  "memory": "demo",
+  "question": "What does Server A use?",
+  "query": {
+   "question": "What does Server A use?",
+   "entity": "Server A",
+   "attribute": null,
+   "scope": null,
+   "date": null,
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [],
+   "intent": "current"
+  },
+  "text": "Current memory:\n- Server A · Database host = **db-01** since 2026-06-12 (approx.) [M7] (source: Ops Wiki)\n- Server A (production) · Python version = **3.12** since 2026-05-25 [M2] (2 sources: SRE Lead, Config Scanner)\n- Server A (staging) · Python version = **3.10** since 2026-06-04 (approx.) [M3] (source: Ops Wiki)\n\nUnresolved (waiting for review, not counted as true):\n- Server A (staging) · Python version = 3.11 [M5], from Team Chat\n- Server A · Database host = db-02 [M8], from Network Wiki",
+  "facts": [
+   7,
+   2,
+   3,
+   5,
+   8
+  ]
+ },
+ {
+  "memory": "demo",
+  "question": "What Python version does Server Z use?",
+  "query": {
+   "question": "What Python version does Server Z use?",
+   "entity": null,
+   "attribute": "python_version",
+   "scope": null,
+   "date": null,
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [
+    "Server Z"
+   ],
+   "intent": "current"
+  },
+  "text": "I have no memory about Server Z. I won't guess.",
+  "facts": []
+ },
+ {
+  "memory": "demo",
+  "question": "Is Alice or Bob vegetarian?",
+  "query": {
+   "question": "Is Alice or Bob vegetarian?",
+   "entity": "Alice",
+   "attribute": "diet",
+   "scope": null,
+   "date": null,
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [
+    "Bob"
+   ],
+   "intent": "current"
+  },
+  "text": "I have no memory about Bob. I won't guess. Ask about Alice on its own to see what is recorded for it.",
+  "facts": []
+ },
+ {
+  "memory": "demo",
+  "question": "What changed?",
+  "query": {
+   "question": "What changed?",
+   "entity": null,
+   "attribute": null,
+   "scope": null,
+   "date": null,
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [],
+   "intent": "history"
+  },
+  "text": "I could not tell which entity or attribute the question is about. Try naming it, e.g. 'What Python version does Server A use?'",
+  "facts": []
+ },
+ {
+  "memory": "demo",
+  "question": "What is the deadline?",
+  "query": {
+   "question": "What is the deadline?",
+   "entity": null,
+   "attribute": "deadline",
+   "scope": null,
+   "date": null,
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [],
+   "intent": "current"
+  },
+  "text": "I have no stored memory that answers this. I won't guess.",
+  "facts": []
+ },
+ {
+  "memory": "demo",
+  "question": "Who owns Server A?",
+  "query": {
+   "question": "Who owns Server A?",
+   "entity": "Server A",
+   "attribute": "owner",
+   "scope": null,
+   "date": null,
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [],
+   "intent": "current"
+  },
+  "text": "I have no stored memory that answers this. I won't guess.",
+  "facts": []
+ },
+ {
+  "memory": "demo",
+  "question": "Where is Alice located?",
+  "query": {
+   "question": "Where is Alice located?",
+   "entity": "Alice",
+   "attribute": "location",
+   "scope": null,
+   "date": null,
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [],
+   "intent": "current"
+  },
+  "text": "I have no stored memory that answers this. I won't guess.",
+  "facts": []
+ },
+ {
+  "memory": "scenario",
+  "question": "What Python version does App Nimbus use?",
+  "query": {
+   "question": "What Python version does App Nimbus use?",
+   "entity": "App Nimbus",
+   "attribute": "python_version",
+   "scope": null,
+   "date": null,
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [],
+   "intent": "current"
+  },
+  "text": "Current memory:\n- App Nimbus (production) · Python version = **3.11** since 2026-01-06 (approx.) [M2] (source: Ops Wiki)",
+  "facts": [
+   2
+  ]
+ },
+ {
+  "memory": "scenario",
+  "question": "What Python version does Server Orion use in production?",
+  "query": {
+   "question": "What Python version does Server Orion use in production?",
+   "entity": "Server Orion",
+   "attribute": "python_version",
+   "scope": "production",
+   "date": null,
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [],
+   "intent": "current"
+  },
+  "text": "Current memory:\n- Server Orion (production) · Python version = **3.12** since 2026-03-01 [M8] (source: SRE Lead)",
+  "facts": [
+   8
+  ]
+ },
+ {
+  "memory": "scenario",
+  "question": "When did Server Orion's Python version change?",
+  "query": {
+   "question": "When did Server Orion's Python version change?",
+   "entity": "Server Orion",
+   "attribute": "python_version",
+   "scope": null,
+   "date": null,
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [],
+   "intent": "history"
+  },
+  "text": "History:\n- Server Orion (production) · Python version = **3.11** [M1] valid 2026-01-05 → 2026-03-01 (start approx.) — historical\n- Server Orion (production) · Python version = **3.12** [M8] valid 2026-03-01 → now — active",
+  "facts": [
+   1,
+   8
+  ]
+ },
+ {
+  "memory": "scenario",
+  "question": "What was Server Orion's previous Python version?",
+  "query": {
+   "question": "What was Server Orion's previous Python version?",
+   "entity": "Server Orion",
+   "attribute": "python_version",
+   "scope": null,
+   "date": null,
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [],
+   "intent": "history"
+  },
+  "text": "History:\n- Server Orion (production) · Python version = **3.11** [M1] valid 2026-01-05 → 2026-03-01 (start approx.) — historical\n- Server Orion (production) · Python version = **3.12** [M8] valid 2026-03-01 → now — active",
+  "facts": [
+   1,
+   8
+  ]
+ },
+ {
+  "memory": "scenario",
+  "question": "What Python version did Server Orion use before?",
+  "query": {
+   "question": "What Python version did Server Orion use before?",
+   "entity": "Server Orion",
+   "attribute": "python_version",
+   "scope": null,
+   "date": null,
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [],
+   "intent": "history"
+  },
+  "text": "History:\n- Server Orion (production) · Python version = **3.11** [M1] valid 2026-01-05 → 2026-03-01 (start approx.) — historical\n- Server Orion (production) · Python version = **3.12** [M8] valid 2026-03-01 → now — active",
+  "facts": [
+   1,
+   8
+  ]
+ },
+ {
+  "memory": "scenario",
+  "question": "Did Server Orion ever use Python 3.11?",
+  "query": {
+   "question": "Did Server Orion ever use Python 3.11?",
+   "entity": "Server Orion",
+   "attribute": "python_version",
+   "scope": null,
+   "date": null,
+   "value": "3.11",
+   "value_candidates": [
+    "3.11"
+   ],
+   "unknown_entities": [],
+   "intent": "ever"
+  },
+  "text": "Yes:\n- Server Orion (production) · Python version = 3.11 [M1] (valid 2026-01-05 → 2026-03-01 (start approx.), historical)",
+  "facts": [
+   1
+  ]
+ },
+ {
+  "memory": "scenario",
+  "question": "What Python version did App Ledger use on 2026-02-01?",
+  "query": {
+   "question": "What Python version did App Ledger use on 2026-02-01?",
+   "entity": "App Ledger",
+   "attribute": "python_version",
+   "scope": null,
+   "date": "2026-02-01",
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [],
+   "intent": "as_of"
+  },
+  "text": "On 2026-02-01:\n- App Ledger (production) · Python version = **3.11** [M3] (valid 2026-01-06 → now (start approx.))",
+  "facts": [
+   3
+  ]
+ },
+ {
+  "memory": "scenario",
+  "question": "What did MemoryMesh know about Server Orion's Python version on 2026-02-15?",
+  "query": {
+   "question": "What did MemoryMesh know about Server Orion's Python version on 2026-02-15?",
+   "entity": "Server Orion",
+   "attribute": "python_version",
+   "scope": null,
+   "date": "2026-02-15",
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [],
+   "intent": "known_at"
+  },
+  "text": "What MemoryMesh believed at the end of 2026-02-15:\n- Server Orion (production) · Python version = **3.11** [M1] (learned 2026-01-05 from Ops Wiki)\n\n(Limitation: this replays values and statuses; later date corrections are shown with their corrected dates.)",
+  "facts": [
+   1
+  ]
+ },
+ {
+  "memory": "scenario",
+  "question": "What does App Nimbus use?",
+  "query": {
+   "question": "What does App Nimbus use?",
+   "entity": "App Nimbus",
+   "attribute": null,
+   "scope": null,
+   "date": null,
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [],
+   "intent": "current"
+  },
+  "text": "Current memory:\n- App Nimbus · Depends on (Python version) = **Server Orion** since 2026-01-07 (approx.) [M5] (source: Platform Team)\n- App Nimbus (production) · Python version = **3.11** since 2026-01-06 (approx.) [M2] (source: Ops Wiki)",
+  "facts": [
+   5,
+   2
+  ]
+ },
+ {
+  "memory": "scenario",
+  "question": "What does App Atlas use in staging?",
+  "query": {
+   "question": "What does App Atlas use in staging?",
+   "entity": "App Atlas",
+   "attribute": null,
+   "scope": "staging",
+   "date": null,
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [],
+   "intent": "current"
+  },
+  "text": "Current memory:\n- App Atlas (staging) · Python version = **3.11** since 2026-01-06 (approx.) [M4] (source: Ops Wiki)\n- App Atlas (staging) · Depends on (Python version) = **Server Orion** since 2026-01-07 (approx.) [M7] (source: Platform Team)",
+  "facts": [
+   4,
+   7
+  ]
+ },
+ {
+  "memory": "scenario",
+  "question": "Tell me about App Ledger",
+  "query": {
+   "question": "Tell me about App Ledger",
+   "entity": "App Ledger",
+   "attribute": null,
+   "scope": null,
+   "date": null,
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [],
+   "intent": "current"
+  },
+  "text": "Current memory:\n- App Ledger · Depends on (Python version) = **App Nimbus** since 2026-01-07 (approx.) [M6] (source: Platform Team)\n- App Ledger (production) · Python version = **3.11** since 2026-01-06 (approx.) [M3] (source: Ops Wiki)",
+  "facts": [
+   6,
+   3
+  ]
+ },
+ {
+  "memory": "scenario",
+  "question": "What is waiting for review?",
+  "query": {
+   "question": "What is waiting for review?",
+   "entity": null,
+   "attribute": null,
+   "scope": null,
+   "date": null,
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [],
+   "intent": "review"
+  },
+  "text": "Nothing is waiting for review.",
+  "facts": []
+ },
+ {
+  "memory": "scenario",
+  "question": "What Python version does App Unknown use?",
+  "query": {
+   "question": "What Python version does App Unknown use?",
+   "entity": null,
+   "attribute": "python_version",
+   "scope": null,
+   "date": null,
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [
+    "App Unknown"
+   ],
+   "intent": "current"
+  },
+  "text": "I have no memory about App Unknown. I won't guess.",
+  "facts": []
+ },
+ {
+  "memory": "scenario",
+  "question": "History of App Nimbus",
+  "query": {
+   "question": "History of App Nimbus",
+   "entity": "App Nimbus",
+   "attribute": null,
+   "scope": null,
+   "date": null,
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [],
+   "intent": "history"
+  },
+  "text": "History:\n- App Nimbus · Depends on (Python version) = **Server Orion** [M5] valid 2026-01-07 → now (start approx.) — active\n- App Nimbus (production) · Python version = **3.11** [M2] valid 2026-01-06 → now (start approx.) — active",
+  "facts": [
+   5,
+   2
+  ]
+ },
+ {
+  "memory": "scenario",
+  "question": "What changed for Server Orion?",
+  "query": {
+   "question": "What changed for Server Orion?",
+   "entity": "Server Orion",
+   "attribute": null,
+   "scope": null,
+   "date": null,
+   "value": null,
+   "value_candidates": [],
+   "unknown_entities": [],
+   "intent": "history"
+  },
+  "text": "History:\n- Server Orion (production) · Python version = **3.11** [M1] valid 2026-01-05 → 2026-03-01 (start approx.) — historical\n- Server Orion (production) · Python version = **3.12** [M8] valid 2026-03-01 → now — active",
+  "facts": [
+   1,
+   8
+  ]
+ }
+]

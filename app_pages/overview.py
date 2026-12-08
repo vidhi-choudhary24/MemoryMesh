@@ -44,15 +44,23 @@ else:
             f"{historical} of them {'is' if historical == 1 else 'are'} history: kept, never overwritten. ")
     lede += (f"**{waiting} {'is' if waiting == 1 else 'are'} waiting for you.**" if waiting
              else "Nothing is waiting for you.")
-ui.page_header("Home", f"{greeting()}.", lede)
+ui.page_header("Home", f"{greeting()}.", lede, art="conflict-resolution")
+ui.flow_strip([
+    ("edit_note", "Add", "Write what you know in plain words. MemoryMesh reads the facts in it."),
+    ("compare_arrows", "Detect", "Each fact is compared with what is already remembered about that subject."),
+    ("rule", "Decide", "Replace, modify, coexist, reject, or hold for your review, with the reason shown."),
+    ("history", "Keep history", "Older values stay as history. Nothing is silently overwritten."),
+])
+st.space("small")
 
-with st.container(horizontal=True, gap="large"):
-    ui.stat_tile("Total memories", total, "Every fact ever recorded, in any status.")
-    ui.stat_tile("Active", counts.get("active", 0), "Facts MemoryMesh currently believes.")
-    ui.stat_tile("Historical", historical, "Facts that were true before, or were corrected. Kept, never deleted.")
-    ui.stat_tile("Open reviews", waiting, "Claims waiting for a human decision.")
-    ui.stat_tile("Entities", entities, "Distinct things that memories are about.")
-    ui.stat_tile("Sources", sources, "People or systems that provided information.")
+ui.stat_grid([
+    ("Total memories", total, "Every fact ever recorded, in any status.", "memory"),
+    ("Active", counts.get("active", 0), "Facts MemoryMesh currently believes.", "check_circle"),
+    ("Historical", historical, "Facts that were true before, or were corrected. Kept, never deleted.", "history"),
+    ("Open reviews", waiting, "Claims waiting for a human decision.", "rate_review"),
+    ("Entities", entities, "Distinct things that memories are about.", "category"),
+    ("Sources", sources, "People or systems that provided information.", "source"),
+])
 
 st.divider()
 
