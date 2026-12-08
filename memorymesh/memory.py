@@ -12,7 +12,7 @@ from typing import Optional
 
 from . import db
 from .engine import decide
-from .extractor import extract
+from .extractor import extract, CLAIM_METHODS
 from .models import Claim, Decision
 from .normalize import attribute_kind, entity_key, value_key
 
@@ -193,8 +193,16 @@ def apply_decision(conn, decision: Decision, claim: Claim, entity_id: int, obser
 
 
 def ingest(conn, text: str, source_name: str = "Me", trust_level: str = "normal",
-           observed_at: str = None, mode: str = None, demo_claims: list = None) -> IngestReport:
-    """Store a piece of text and decide what each fact in it does to memory."""
+           observed_at: str = None, mode: str = None, demo_claims: list = None,
+           claims_method: str = "demo", signal_text: str = None) -> IngestReport:
+    """Store a piece of text and decide what each fact in it does to memory.
+    Structured claims (demo_claims) are recorded with `claims_method`: 'demo' or 'structured'.
+    signal_text ('structured' claims only): the person's own words, read for signals instead of `text`
+    (see extractor.finalize_claim); `text` is still what is stored as the observation."""
+    if claims_method not in CLAIM_METHODS:          # a programming error: refused before anything is stored
+        raise ValueError(f"Unknown method for structured claims: {claims_method!r}")
+    if signal_text is not None and (demo_claims is None or claims_method != "structured"):
+        raise ValueError("signal_text is only for structured claims (claims_method='structured').")
     text = (text or "").strip()
     if not text:
         return IngestReport(None, "failed", error="Please enter some text.")
@@ -213,7 +221,7 @@ def ingest(conn, text: str, source_name: str = "Me", trust_level: str = "normal"
 
     try:
         result = extract(text, observed_at[:10], db.entity_names(conn), conn=conn, mode=mode,
-                         demo_claims=demo_claims)
+                         demo_claims=demo_claims, claims_method=claims_method, signal_text=signal_text)
     except Exception as exc:
         # Safety net for a bug in extraction: record the failure on the observation (never leave it
         # looking unprocessed), log the traceback, and report the error. Memory is not touched.

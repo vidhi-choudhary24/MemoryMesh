@@ -1,0 +1,35 @@
+MEMORYMESH — BRAND ASSET AND STREAMLIT UI IMPLEMENTATION
+
+Use the attached reference boards and concept crops as visual direction. They are concept references, NOT final production assets. Create clean, independently usable SVG assets rather than embedding or cropping the board into the application.
+
+PRODUCT IDENTITY
+MemoryMesh is a conflict-aware, dependency-driven AI memory system. Its differentiators include explicit conflict decisions (REPLACE, MODIFY, COEXIST, REJECT, REVIEW), preserved history, dependency tracking, revalidation and evidence-backed answers with user control. The identity should communicate evolving connected knowledge—not a generic chatbot.
+
+VISUAL DIRECTION
+Follow the visual family of the supplied NeuroRoute reference: premium deep navy/near-black surfaces, cyan-to-blue-to-purple gradients, luminous connected nodes, restrained glow, precise geometric forms, clean sans-serif typography, rounded panels and subtle borders. MemoryMesh must have its own recognisable mark. Explore an abstract ribbon/mesh “M” with a few nodes or a distinctive connected-memory motif. Keep the mark legible at favicon size. Avoid overcomplicated 3D effects.
+
+PALETTE
+Cyan #06E5FF; Purple #A855F7; Blue #3B82F6; Light text #E2E8F0; Deep navy #0B1026; Near black #050816. Use accessible contrast and restrained gradients.
+
+ASSETS TO CREATE
+1. Primary horizontal logo + wordmark “MemoryMesh”.
+2. Standalone symbol and square app/favicon icon.
+3. Dark, light and monochrome variants.
+4. Conflict-resolution illustration (conflicting memory paths and explicit decision).
+5. Dependency graph / knowledge mesh illustration.
+6. Memory timeline / versioning illustration.
+7. Revalidation illustration.
+8. Ask/retrieval flow illustration.
+Prefer clean SVG for logos and simple illustrations. Keep illustrations free of baked-in text where possible. Export PNG previews too.
+
+STREAMLIT INTEGRATION
+Inspect the existing app first. Apply branding to the header, sidebar/navigation and dashboard first; then extend consistently to other pages only if safe and time allows. Keep existing layouts, workflows, buttons and functionality intact. The app must remain readable, responsive and accessible. Avoid excessive glow, animation, external fonts, external image requests and emoji as icon substitutes.
+
+STRICT SAFETY / SCOPE
+This is a visual branding task only. Do not change business logic, decision logic, dependency traversal, revalidation, retrieval behaviour, schemas or migrations. Do not remove features or weaken tests. Do not add paid APIs/services or install dependencies without approval. Do not access .env. Do not run scripts/evaluate.py. Do not touch protected or rehearsal databases. Preserve all existing user changes. Do not stage, commit, push, reset, switch branches or rewrite history.
+
+WORKFLOW
+First inspect the current working tree and app structure, then propose a short file-by-file plan. Work in the existing project without disturbing unrelated changes. Create assets in a dedicated static branding directory (for example static/branding/), using names that match their purpose. Update only the necessary frontend files. Run relevant tests and verify both Standard and Dependency workspaces plus the main pages. Report exact files changed, assets created, tests actually run and any limitations. Do not claim checks that were not executed.
+
+IMPORTANT
+Do not use the entire brand board as a logo or page background. Recreate the approved visual direction as clean assets. If the reference board contains imperfect text or visual artefacts, correct them in the production assets. Keep the implementation modest and low-risk because this is a deadline-sensitive submission.

@@ -7,7 +7,7 @@ from ui import impact
 
 ui.page_header("Understand", "See what *will change*",
                "The careful view. Try a piece of information against your memory and see the decision, the "
-               "reason, and every historical field it would touch. Nothing is saved unless you confirm.")
+               "reason, and every historical field it would touch. Nothing is saved unless you confirm.", art="conflict-resolution")
 
 form, how = st.columns([3, 1], gap="large")
 with form:

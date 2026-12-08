@@ -1,0 +1,208 @@
+/* MemoryMesh interface layer, loaded once per run by ui.theme.apply_styles().
+
+   Colours: only var(--mm-*), set per mode from ui.theme.STYLE_TOKENS, so Light and Dark both work.
+   Selectors: Streamlit's data-testid hooks, aria attributes, and the documented st-key-KEY classes of
+   keyed containers. Never Streamlit's generated class names.
+   Motion: transform, opacity, colour and shadow only; under 300 ms; ease-out for feedback. Hover
+   effects only on devices that can hover; everything still under prefers-reduced-motion: reduce. */
+
+:root {
+  --mm-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --mm-radius: 14px;
+  --mm-radius-sm: 10px;
+  --mm-edge: linear-gradient(90deg, transparent 8%, var(--mm-edge-light) 50%, transparent 92%);
+}
+
+/* ---------- Ambient light: two soft washes of the brand cyan and purple behind the page ---------- */
+[data-testid="stAppViewContainer"] {
+  background-image:
+    radial-gradient(1100px 560px at 104% -12%, var(--mm-ambient-1), transparent 62%),
+    radial-gradient(900px 520px at -14% -6%, var(--mm-ambient-2), transparent 60%);
+  background-repeat: no-repeat;
+}
+
+[data-testid="stSidebar"] {
+  background-image: linear-gradient(180deg, var(--mm-ambient-1), transparent 38%);
+}
+
+/* ---------- Headings ---------- */
+[data-testid="stMain"] h1 {
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+[data-testid="stMain"] h2,
+[data-testid="stMain"] h3 {
+  text-wrap: balance;
+}
+
+/* ---------- Glass surfaces ----------
+   Metric tiles, the action cards (It changed, Still true, Review later, Manage links, graph details),
+   expanders, Ask messages, page-link tiles and the graph frame. A faint lit edge runs along the top. */
+[data-testid="stMetric"],
+[data-testid="stVerticalBlock"][class*="st-key-action"],
+[data-testid="stExpander"] details,
+[data-testid="stChatMessage"],
+[data-testid="stGraphVizChart"] {
+  background-color: var(--mm-surface);
+  background-image: var(--mm-edge);
+  background-size: 100% 1px;
+  background-repeat: no-repeat;
+  border: 1px solid var(--mm-border);
+  border-radius: var(--mm-radius);
+  box-shadow: var(--mm-shadow);
+  -webkit-backdrop-filter: blur(10px) saturate(140%);
+  backdrop-filter: blur(10px) saturate(140%);
+  transition:
+    transform 220ms var(--mm-ease),
+    border-color 200ms ease,
+    box-shadow 220ms var(--mm-ease);
+}
+
+[data-testid="stMetric"] {
+  padding: 0.9rem 1rem;
+}
+[data-testid="stMetricValue"] {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+[data-testid="stChatMessage"] {
+  padding: 1rem 1.1rem;
+}
+
+/* An action card in use (typing in its form) shows a brighter edge: the section you are working in */
+[data-testid="stVerticalBlock"][class*="st-key-action"]:focus-within {
+  border-color: var(--mm-border-hover);
+  box-shadow: var(--mm-shadow), 0 0 0 3px var(--mm-glow);
+}
+
+/* ---------- The dependency graph: a framed canvas ---------- */
+[data-testid="stGraphVizChart"] {
+  padding: 0.6rem;
+}
+[data-testid="stGraphVizChart"] svg g.node > :is(path, polygon, ellipse),
+[data-testid="stGraphVizChart"] svg g.edge > path {
+  transition: stroke-width 160ms ease, filter 200ms ease;
+}
+
+/* ---------- Page links (the "go to" tiles on overview pages) ---------- */
+[data-testid="stPageLink-NavLink"] {
+  border: 1px solid var(--mm-border);
+  border-radius: var(--mm-radius-sm);
+  background-color: var(--mm-surface);
+  transition:
+    transform 200ms var(--mm-ease),
+    border-color 200ms ease,
+    background-color 200ms ease;
+}
+
+/* ---------- Sidebar navigation ---------- */
+[data-testid="stSidebarNavLink"] {
+  border-radius: var(--mm-radius-sm);
+  transition: background-color 160ms ease, box-shadow 200ms var(--mm-ease);
+}
+[data-testid="stSidebarNavLink"][aria-current="page"] {
+  background-image: linear-gradient(90deg, var(--mm-nav-active), transparent 92%);
+  box-shadow: inset 3px 0 0 var(--mm-accent);
+}
+
+/* ---------- Buttons: the app's own buttons only (not header or toolbar icons) ---------- */
+:is(button[data-testid="stBaseButton-primary"], button[data-testid="stBaseButton-secondary"],
+    button[data-testid="stBaseButton-tertiary"], button[data-testid="stBaseButton-primaryFormSubmit"],
+    button[data-testid="stBaseButton-secondaryFormSubmit"]) {
+  transition:
+    transform 160ms var(--mm-ease),
+    box-shadow 200ms var(--mm-ease),
+    border-color 160ms ease,
+    background-color 160ms ease;
+}
+
+/* Primary actions: the brand's blue-to-violet. White labels keep at least 4.5:1 on both ends. */
+:is(button[data-testid="stBaseButton-primary"], button[data-testid="stBaseButton-primaryFormSubmit"]):not(:disabled) {
+  background-image: linear-gradient(135deg, var(--mm-primary-a), var(--mm-primary-b));
+  border-color: transparent;
+  color: var(--mm-on-primary);
+}
+
+/* Press feedback: the button gives a little under the pointer */
+:is(button[data-testid="stBaseButton-primary"], button[data-testid="stBaseButton-secondary"],
+    button[data-testid="stBaseButton-tertiary"], button[data-testid="stBaseButton-primaryFormSubmit"],
+    button[data-testid="stBaseButton-secondaryFormSubmit"]):not(:disabled):active {
+  transform: scale(0.97);
+}
+
+/* ---------- Keyboard focus: always visible, never on mouse click ---------- */
+:is(button, a, summary, [role="tab"], [role="radio"], [role="checkbox"]):focus-visible {
+  outline: 2px solid var(--mm-focus);
+  outline-offset: 2px;
+  border-radius: var(--mm-radius-sm);
+}
+
+/* ---------- Hover: only where a pointer can hover ---------- */
+@media (hover: hover) and (pointer: fine) {
+  /* Figures and the graph respond with a brighter edge; they do not move, so they never look clickable */
+  [data-testid="stMetric"]:hover,
+  [data-testid="stGraphVizChart"]:hover,
+  [data-testid="stChatMessage"]:hover,
+  [data-testid="stVerticalBlock"][class*="st-key-action"]:hover {
+    border-color: var(--mm-border-hover);
+    box-shadow: var(--mm-shadow), 0 0 0 1px var(--mm-glow), 0 14px 36px -20px var(--mm-glow-strong);
+  }
+
+  /* Things you can click lift slightly */
+  [data-testid="stPageLink-NavLink"]:hover {
+    transform: translateY(-1px);
+    border-color: var(--mm-border-hover);
+    background-color: var(--mm-surface-strong);
+  }
+  [data-testid="stSidebarNavLink"]:not([aria-current="page"]):hover {
+    background-color: var(--mm-nav-hover);
+  }
+  :is(button[data-testid="stBaseButton-primary"], button[data-testid="stBaseButton-primaryFormSubmit"]):not(:disabled):hover {
+    box-shadow: 0 8px 22px -10px var(--mm-primary-glow);
+  }
+  :is(button[data-testid="stBaseButton-secondary"], button[data-testid="stBaseButton-secondaryFormSubmit"]):not(:disabled):hover {
+    border-color: var(--mm-border-hover);
+    box-shadow: 0 0 0 3px var(--mm-glow);
+  }
+
+  /* Graph: the node or arrow under the pointer stands out */
+  [data-testid="stGraphVizChart"] svg g.node:hover > :is(path, polygon, ellipse) {
+    stroke-width: 2.6px;
+    filter: drop-shadow(0 0 5px var(--mm-glow-strong));
+  }
+  [data-testid="stGraphVizChart"] svg g.edge:hover > path {
+    stroke-width: 2.4px;
+  }
+}
+
+/* ---------- Phones: lighter effects, no blur ---------- */
+@media (max-width: 640px) {
+  [data-testid="stMetric"],
+  [data-testid="stVerticalBlock"][class*="st-key-action"],
+  [data-testid="stExpander"] details,
+  [data-testid="stChatMessage"],
+  [data-testid="stGraphVizChart"] {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background-color: var(--mm-surface-strong);
+  }
+  [data-testid="stAppViewContainer"] {
+    background-image: radial-gradient(600px 360px at 100% -10%, var(--mm-ambient-1), transparent 65%);
+  }
+}
+
+/* ---------- Reduced motion: no movement, no animated changes ---------- */
+@media (prefers-reduced-motion: reduce) {
+  /* Transitions only: Streamlit's own loading indicators keep running, so loading is still shown */
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s !important;
+    scroll-behavior: auto !important;
+  }
+  :is(button, [data-testid="stPageLink-NavLink"]):hover,
+  :is(button, [data-testid="stPageLink-NavLink"]):active {
+    transform: none !important;
+  }
+}

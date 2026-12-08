@@ -7,7 +7,7 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
-from . import config
+from . import config, schema
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sources (
@@ -97,14 +97,27 @@ def now_iso() -> str:
 
 
 def connect(db_path=None) -> sqlite3.Connection:
-    """Open the database (creating the file and tables if needed)."""
+    """Open the database (creating the file and tables if needed).
+
+    A new, empty database gets the baseline schema and every migration (schema.py). An existing database
+    is never migrated here: it keeps its schema version, and schema.status() reports whether it is behind.
+    The baseline statements use CREATE ... IF NOT EXISTS, so they do not change a database that already
+    has those tables. A database newer than this software is refused (schema.SchemaError)."""
     path = Path(db_path or config.DB_PATH)
     if str(path) != ":memory:":
         path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(path), check_same_thread=False)
-    conn.row_factory = sqlite3.Row          # rows behave like dictionaries: row["value"]
-    conn.execute("PRAGMA foreign_keys = ON")
-    conn.executescript(SCHEMA)
+    try:
+        conn.row_factory = sqlite3.Row          # rows behave like dictionaries: row["value"]
+        conn.execute("PRAGMA foreign_keys = ON")
+        schema.refuse_if_newer(conn)
+        fresh = schema.is_empty(conn)
+        conn.executescript(SCHEMA)
+        if fresh:
+            schema.migrate(conn)
+    except BaseException:
+        conn.close()
+        raise
     return conn
 
 

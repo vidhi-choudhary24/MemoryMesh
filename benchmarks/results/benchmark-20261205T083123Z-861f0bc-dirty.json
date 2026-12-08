@@ -1,0 +1,606 @@
+{
+  "cold_start": {
+    "description": "import of the MemoryMesh core modules in a new Python process (interpreter start-up itself not included)",
+    "import": {
+      "max_ms": 894.0232,
+      "mean_ms": 756.11,
+      "median_ms": 716.2886,
+      "min_ms": 702.436,
+      "n": 5,
+      "p95_ms": null,
+      "p99_ms": null,
+      "stdev_ms": 79.8655
+    }
+  },
+  "environment": {
+    "git_commit": "861f0bc6eb2ca043fa6dc3bddf7770f328e6a080",
+    "git_uncommitted_changes": 40,
+    "logical_cpus": 8,
+    "machine": "AMD64",
+    "memorymesh_version": "1.1.0",
+    "os": "Windows-11-10.0.26200-SP0",
+    "packages": {
+      "networkx": "3.7",
+      "pandas": "3.1.2",
+      "requests": "2.34.2",
+      "streamlit": "1.68.0"
+    },
+    "processor": "Intel64 Family 6 Model 142 Stepping 12, GenuineIntel",
+    "python": "3.12.10",
+    "python_implementation": "CPython",
+    "sqlite": "3.49.1",
+    "total_ram_bytes": null
+  },
+  "finished_utc": "2026-12-05T08:31:46+00:00",
+  "format": "memorymesh-benchmark/1",
+  "settings": {
+    "cold_start_runs": 5,
+    "extraction": "rules",
+    "percentiles": "nearest-rank; p95 needs >= 20 trials, p99 needs >= 100",
+    "seed": 2026,
+    "sizes": [
+      100,
+      1000
+    ],
+    "storage": "in-memory SQLite",
+    "trials": 30,
+    "warmup": 3
+  },
+  "sizes": [
+    {
+      "build_ms_per_note": 0.6021,
+      "build_seconds": 0.06,
+      "database_bytes": 118784,
+      "memories_by_status": {
+        "active": 86,
+        "historical": 9,
+        "pending_review": 1,
+        "rejected": 1
+      },
+      "notes": 100,
+      "operations": {
+        "audit_chain_verify": {
+          "note": "The tamper-evident audit log is not implemented yet.",
+          "status": "not_implemented"
+        },
+        "audit_event_write": {
+          "note": "The tamper-evident audit log is not implemented yet.",
+          "status": "not_implemented"
+        },
+        "capture_preview_dependency": {
+          "description": "Structured dependency: form check + preview",
+          "first_call_ms": 4.6498,
+          "peak_python_alloc_bytes": 232087,
+          "status": "measured",
+          "warm": {
+            "max_ms": 5.3605,
+            "mean_ms": 3.8939,
+            "median_ms": 3.7664,
+            "min_ms": 3.4503,
+            "n": 30,
+            "p95_ms": 4.8128,
+            "p99_ms": null,
+            "stdev_ms": 0.4412
+          },
+          "writes": false
+        },
+        "capture_preview_note": {
+          "description": "Memory Impact Preview of a typed note (rules): copy + real ingest",
+          "first_call_ms": 4.1914,
+          "peak_python_alloc_bytes": 230958,
+          "status": "measured",
+          "warm": {
+            "max_ms": 6.8984,
+            "mean_ms": 4.0121,
+            "median_ms": 3.5954,
+            "min_ms": 3.4936,
+            "n": 30,
+            "p95_ms": 5.2392,
+            "p99_ms": null,
+            "stdev_ms": 0.793
+          },
+          "writes": false
+        },
+        "confidence_all_active": {
+          "description": "Support labels for every active memory (revalidation computed beforehand, untimed)",
+          "first_call_ms": 4.8363,
+          "peak_python_alloc_bytes": 119805,
+          "status": "measured",
+          "warm": {
+            "max_ms": 6.3008,
+            "mean_ms": 5.2382,
+            "median_ms": 5.2491,
+            "min_ms": 4.5102,
+            "n": 30,
+            "p95_ms": 6.248,
+            "p99_ms": null,
+            "stdev_ms": 0.5553
+          },
+          "writes": false
+        },
+        "confidence_with_impact": {
+          "description": "Support labels for every active memory, revalidation included",
+          "first_call_ms": 5.8726,
+          "peak_python_alloc_bytes": 125002,
+          "status": "measured",
+          "warm": {
+            "max_ms": 6.0355,
+            "mean_ms": 5.3366,
+            "median_ms": 5.1993,
+            "min_ms": 5.0218,
+            "n": 30,
+            "p95_ms": 5.9687,
+            "p99_ms": null,
+            "stdev_ms": 0.3196
+          },
+          "writes": false
+        },
+        "decision_engine": {
+          "description": "engine.decide() alone, with the arguments ingest() really passes it",
+          "first_call_ms": 0.0403,
+          "peak_python_alloc_bytes": 2029,
+          "status": "measured",
+          "warm": {
+            "max_ms": 0.0298,
+            "mean_ms": 0.0167,
+            "median_ms": 0.0161,
+            "min_ms": 0.0153,
+            "n": 30,
+            "p95_ms": 0.0183,
+            "p99_ms": null,
+            "stdev_ms": 0.0025
+          },
+          "writes": false
+        },
+        "dependency_impact": {
+          "description": "find_impacts(): every upstream change and every flagged memory",
+          "first_call_ms": 0.8429,
+          "peak_python_alloc_bytes": 36589,
+          "status": "measured",
+          "warm": {
+            "max_ms": 0.6456,
+            "mean_ms": 0.5397,
+            "median_ms": 0.5331,
+            "min_ms": 0.5282,
+            "n": 30,
+            "p95_ms": 0.5781,
+            "p99_ms": null,
+            "stdev_ms": 0.022
+          },
+          "writes": false
+        },
+        "graph_build": {
+          "description": "build_graph(): NetworkX graph of every memory and dependency",
+          "first_call_ms": 2.3274,
+          "peak_python_alloc_bytes": 202088,
+          "status": "measured",
+          "warm": {
+            "max_ms": 11.6278,
+            "mean_ms": 2.1967,
+            "median_ms": 1.9411,
+            "min_ms": 1.656,
+            "n": 30,
+            "p95_ms": 2.1002,
+            "p99_ms": null,
+            "stdev_ms": 1.7874
+          },
+          "writes": false
+        },
+        "graph_build_and_render": {
+          "description": "build_graph() + to_dot() (what the Connections page draws)",
+          "first_call_ms": 2.2767,
+          "peak_python_alloc_bytes": 202088,
+          "status": "measured",
+          "warm": {
+            "max_ms": 2.7484,
+            "mean_ms": 2.0321,
+            "median_ms": 1.9174,
+            "min_ms": 1.837,
+            "n": 30,
+            "p95_ms": 2.5217,
+            "p99_ms": null,
+            "stdev_ms": 0.2186
+          },
+          "writes": false
+        },
+        "ingest_dependency": {
+          "description": "ingest() of a structured dependency claim",
+          "first_call_ms": 0.6202,
+          "peak_python_alloc_bytes": 7476,
+          "status": "measured",
+          "warm": {
+            "max_ms": 0.8087,
+            "mean_ms": 0.6221,
+            "median_ms": 0.6143,
+            "min_ms": 0.592,
+            "n": 30,
+            "p95_ms": 0.6673,
+            "p99_ms": null,
+            "stdev_ms": 0.0384
+          },
+          "writes": true
+        },
+        "ingest_note": {
+          "description": "ingest() of a typed note (rules extraction, decision, one transaction)",
+          "first_call_ms": 1.0149,
+          "peak_python_alloc_bytes": 13946,
+          "status": "measured",
+          "warm": {
+            "max_ms": 0.9086,
+            "mean_ms": 0.8368,
+            "median_ms": 0.8351,
+            "min_ms": 0.8122,
+            "n": 30,
+            "p95_ms": 0.8732,
+            "p99_ms": null,
+            "stdev_ms": 0.0194
+          },
+          "writes": true
+        },
+        "retrieval_as_of": {
+          "description": "ask(): value on a past date",
+          "first_call_ms": 1.5119,
+          "peak_python_alloc_bytes": 4514,
+          "status": "measured",
+          "warm": {
+            "max_ms": 0.9336,
+            "mean_ms": 0.803,
+            "median_ms": 0.7964,
+            "min_ms": 0.7856,
+            "n": 30,
+            "p95_ms": 0.8408,
+            "p99_ms": null,
+            "stdev_ms": 0.0276
+          },
+          "writes": false
+        },
+        "retrieval_current": {
+          "description": "ask(): current value",
+          "first_call_ms": 3.8678,
+          "peak_python_alloc_bytes": 5233,
+          "status": "measured",
+          "warm": {
+            "max_ms": 0.9513,
+            "mean_ms": 0.7847,
+            "median_ms": 0.7649,
+            "min_ms": 0.7533,
+            "n": 30,
+            "p95_ms": 0.8542,
+            "p99_ms": null,
+            "stdev_ms": 0.0432
+          },
+          "writes": false
+        },
+        "retrieval_history": {
+          "description": "ask(): change history",
+          "first_call_ms": 0.9308,
+          "peak_python_alloc_bytes": 6077,
+          "status": "measured",
+          "warm": {
+            "max_ms": 1.3515,
+            "mean_ms": 1.0293,
+            "median_ms": 1.0678,
+            "min_ms": 0.7763,
+            "n": 30,
+            "p95_ms": 1.3033,
+            "p99_ms": null,
+            "stdev_ms": 0.1982
+          },
+          "writes": false
+        },
+        "retrieval_known_at": {
+          "description": "ask(): what was known on a date",
+          "first_call_ms": 1.8033,
+          "peak_python_alloc_bytes": 5541,
+          "status": "measured",
+          "warm": {
+            "max_ms": 1.387,
+            "mean_ms": 1.1216,
+            "median_ms": 1.0514,
+            "min_ms": 1.0385,
+            "n": 30,
+            "p95_ms": 1.3867,
+            "p99_ms": null,
+            "stdev_ms": 0.1113
+          },
+          "writes": false
+        },
+        "source_reliability_update": {
+          "note": "Adaptive source reliability is not implemented yet.",
+          "status": "not_implemented"
+        }
+      },
+      "rows": {
+        "decisions": 100,
+        "entities": 35,
+        "evidence": 100,
+        "memories": 97,
+        "memory_history": 109,
+        "observations": 100,
+        "sources": 7
+      }
+    },
+    {
+      "build_ms_per_note": 0.953,
+      "build_seconds": 0.953,
+      "database_bytes": 659456,
+      "memories_by_status": {
+        "active": 824,
+        "historical": 102,
+        "pending_review": 14,
+        "rejected": 6
+      },
+      "notes": 1000,
+      "operations": {
+        "audit_chain_verify": {
+          "note": "The tamper-evident audit log is not implemented yet.",
+          "status": "not_implemented"
+        },
+        "audit_event_write": {
+          "note": "The tamper-evident audit log is not implemented yet.",
+          "status": "not_implemented"
+        },
+        "capture_preview_dependency": {
+          "description": "Structured dependency: form check + preview",
+          "first_call_ms": 29.7458,
+          "peak_python_alloc_bytes": 2215699,
+          "status": "measured",
+          "warm": {
+            "max_ms": 78.8056,
+            "mean_ms": 33.3383,
+            "median_ms": 32.4151,
+            "min_ms": 26.2823,
+            "n": 30,
+            "p95_ms": 40.3257,
+            "p99_ms": null,
+            "stdev_ms": 9.2694
+          },
+          "writes": false
+        },
+        "capture_preview_note": {
+          "description": "Memory Impact Preview of a typed note (rules): copy + real ingest",
+          "first_call_ms": 31.6511,
+          "peak_python_alloc_bytes": 2214663,
+          "status": "measured",
+          "warm": {
+            "max_ms": 35.6093,
+            "mean_ms": 28.9188,
+            "median_ms": 28.3478,
+            "min_ms": 26.1418,
+            "n": 30,
+            "p95_ms": 33.2032,
+            "p99_ms": null,
+            "stdev_ms": 2.4393
+          },
+          "writes": false
+        },
+        "confidence_all_active": {
+          "description": "Support labels for every active memory (revalidation computed beforehand, untimed)",
+          "first_call_ms": 111.5835,
+          "peak_python_alloc_bytes": 1055606,
+          "status": "measured",
+          "warm": {
+            "max_ms": 145.3239,
+            "mean_ms": 112.4504,
+            "median_ms": 110.0629,
+            "min_ms": 107.0859,
+            "n": 30,
+            "p95_ms": 122.3561,
+            "p99_ms": null,
+            "stdev_ms": 7.1334
+          },
+          "writes": false
+        },
+        "confidence_with_impact": {
+          "description": "Support labels for every active memory, revalidation included",
+          "first_call_ms": 121.4576,
+          "peak_python_alloc_bytes": 1113131,
+          "status": "measured",
+          "warm": {
+            "max_ms": 225.2165,
+            "mean_ms": 155.2167,
+            "median_ms": 147.8945,
+            "min_ms": 121.9105,
+            "n": 30,
+            "p95_ms": 223.5612,
+            "p99_ms": null,
+            "stdev_ms": 30.0445
+          },
+          "writes": false
+        },
+        "decision_engine": {
+          "description": "engine.decide() alone, with the arguments ingest() really passes it",
+          "first_call_ms": 0.0421,
+          "peak_python_alloc_bytes": 2030,
+          "status": "measured",
+          "warm": {
+            "max_ms": 0.0197,
+            "mean_ms": 0.0184,
+            "median_ms": 0.0183,
+            "min_ms": 0.0179,
+            "n": 30,
+            "p95_ms": 0.0192,
+            "p99_ms": null,
+            "stdev_ms": 0.0004
+          },
+          "writes": false
+        },
+        "dependency_impact": {
+          "description": "find_impacts(): every upstream change and every flagged memory",
+          "first_call_ms": 10.6739,
+          "peak_python_alloc_bytes": 361189,
+          "status": "measured",
+          "warm": {
+            "max_ms": 20.4967,
+            "mean_ms": 10.471,
+            "median_ms": 9.92,
+            "min_ms": 9.494,
+            "n": 30,
+            "p95_ms": 12.3093,
+            "p99_ms": null,
+            "stdev_ms": 2.0494
+          },
+          "writes": false
+        },
+        "graph_build": {
+          "description": "build_graph(): NetworkX graph of every memory and dependency",
+          "first_call_ms": 25.0083,
+          "peak_python_alloc_bytes": 2068536,
+          "status": "measured",
+          "warm": {
+            "max_ms": 39.8382,
+            "mean_ms": 24.6758,
+            "median_ms": 23.2586,
+            "min_ms": 21.5875,
+            "n": 30,
+            "p95_ms": 35.4062,
+            "p99_ms": null,
+            "stdev_ms": 4.2315
+          },
+          "writes": false
+        },
+        "graph_build_and_render": {
+          "description": "build_graph() + to_dot() (what the Connections page draws)",
+          "first_call_ms": 29.7943,
+          "peak_python_alloc_bytes": 2068536,
+          "status": "measured",
+          "warm": {
+            "max_ms": 76.5951,
+            "mean_ms": 32.6901,
+            "median_ms": 26.5516,
+            "min_ms": 22.8635,
+            "n": 30,
+            "p95_ms": 74.211,
+            "p99_ms": null,
+            "stdev_ms": 14.7236
+          },
+          "writes": false
+        },
+        "ingest_dependency": {
+          "description": "ingest() of a structured dependency claim",
+          "first_call_ms": 0.9398,
+          "peak_python_alloc_bytes": 22769,
+          "status": "measured",
+          "warm": {
+            "max_ms": 1.7779,
+            "mean_ms": 1.0775,
+            "median_ms": 0.9889,
+            "min_ms": 0.92,
+            "n": 30,
+            "p95_ms": 1.605,
+            "p99_ms": null,
+            "stdev_ms": 0.2273
+          },
+          "writes": true
+        },
+        "ingest_note": {
+          "description": "ingest() of a typed note (rules extraction, decision, one transaction)",
+          "first_call_ms": 1.6402,
+          "peak_python_alloc_bytes": 29258,
+          "status": "measured",
+          "warm": {
+            "max_ms": 2.0639,
+            "mean_ms": 1.4762,
+            "median_ms": 1.4627,
+            "min_ms": 1.309,
+            "n": 30,
+            "p95_ms": 1.7698,
+            "p99_ms": null,
+            "stdev_ms": 0.1487
+          },
+          "writes": true
+        },
+        "retrieval_as_of": {
+          "description": "ask(): value on a past date",
+          "first_call_ms": 7.3762,
+          "peak_python_alloc_bytes": 99355,
+          "status": "measured",
+          "warm": {
+            "max_ms": 10.4503,
+            "mean_ms": 7.7288,
+            "median_ms": 7.2219,
+            "min_ms": 6.9325,
+            "n": 30,
+            "p95_ms": 10.0312,
+            "p99_ms": null,
+            "stdev_ms": 1.0811
+          },
+          "writes": false
+        },
+        "retrieval_current": {
+          "description": "ask(): current value",
+          "first_call_ms": 41.4632,
+          "peak_python_alloc_bytes": 116741,
+          "status": "measured",
+          "warm": {
+            "max_ms": 8.9991,
+            "mean_ms": 7.171,
+            "median_ms": 6.9064,
+            "min_ms": 6.6287,
+            "n": 30,
+            "p95_ms": 8.7265,
+            "p99_ms": null,
+            "stdev_ms": 0.6715
+          },
+          "writes": false
+        },
+        "retrieval_history": {
+          "description": "ask(): change history",
+          "first_call_ms": 7.2993,
+          "peak_python_alloc_bytes": 79855,
+          "status": "measured",
+          "warm": {
+            "max_ms": 8.6402,
+            "mean_ms": 7.3155,
+            "median_ms": 7.0681,
+            "min_ms": 6.8289,
+            "n": 30,
+            "p95_ms": 8.3731,
+            "p99_ms": null,
+            "stdev_ms": 0.5424
+          },
+          "writes": false
+        },
+        "retrieval_known_at": {
+          "description": "ask(): what was known on a date",
+          "first_call_ms": 28.6945,
+          "peak_python_alloc_bytes": 99373,
+          "status": "measured",
+          "warm": {
+            "max_ms": 31.4362,
+            "mean_ms": 28.8955,
+            "median_ms": 28.8962,
+            "min_ms": 27.45,
+            "n": 30,
+            "p95_ms": 30.0966,
+            "p99_ms": null,
+            "stdev_ms": 0.8617
+          },
+          "writes": false
+        },
+        "source_reliability_update": {
+          "note": "Adaptive source reliability is not implemented yet.",
+          "status": "not_implemented"
+        }
+      },
+      "rows": {
+        "decisions": 1000,
+        "entities": 330,
+        "evidence": 1000,
+        "memories": 946,
+        "memory_history": 1102,
+        "observations": 1000,
+        "sources": 7
+      }
+    }
+  ],
+  "started_utc": "2026-12-05T08:31:23+00:00",
+  "token_accounting": {
+    "basis": "The AI key was disabled and every outbound connection was blocked and counted during the run. With no provider call, actual provider token usage is zero. No local token estimate is made: there is no offline tokenizer for the Gemini models.",
+    "provider": "none (rules-only)",
+    "provider_calls_attempted": 0,
+    "provider_tokens_actual": 0,
+    "provider_tokens_estimated": null
+  },
+  "valid": true
+}

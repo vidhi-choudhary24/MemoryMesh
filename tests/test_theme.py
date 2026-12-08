@@ -6,13 +6,15 @@ What is checked here:
   * fonts are Streamlit's bundled faces, so the app looks the same offline;
   * charts, badges and the graph use the same colours, per mode;
   * no page or component hard-codes a colour, raw HTML or CSS (nothing is dark-only or light-only);
-  * the plain-language navigation, and the theme-aware graph drawing.
+  * the plain-language navigation, and the theme-aware graph drawing;
+  * the interface layer (ui/memorymesh.css): colours only from STYLE_TOKENS, stable selectors only, no
+    script or remote resource, reduced motion respected, focus visible, and text readable on the blended
+    glass surfaces in both modes.
 
 Not checked here: the browser remembering the choice. Streamlit stores it in the browser's local
 storage (per page address), which AppTest does not run; it was measured in a real browser instead
 (see the Phase 1.5 report).
 """
-import ast
 import re
 import tomllib
 
@@ -65,7 +67,7 @@ def test_every_text_and_surface_pair_is_readable(mode):
 
 
 def test_fonts_are_bundled_so_the_app_works_offline():
-    assert THEME["font"] == "sans-serif" and THEME["headingFont"] == "serif" and THEME["codeFont"] == "monospace"
+    assert THEME["font"] == "sans-serif" and THEME["headingFont"] == "sans-serif" and THEME["codeFont"] == "monospace"
     raw = (config.ROOT / ".streamlit" / "config.toml").read_text(encoding="utf-8")
     assert "http://" not in raw and "https://" not in raw and "fontFaces" not in raw
 
@@ -97,9 +99,23 @@ def test_no_page_hard_codes_colours_html_or_css():
 
 
 def test_navigation_uses_plain_language():
-    tree = ast.parse((config.ROOT / "app.py").read_text(encoding="utf-8"))
-    titles = {ast.literal_eval(call.args[0]): ast.literal_eval(call.args[1]) for call in ast.walk(tree)
-              if isinstance(call, ast.Call) and getattr(call.func, "id", "") == "page"}
+    # The page lists live in ui/navigation.py, one per workspace; app.py builds the navigation from them
+    from ui import state
+    from ui.navigation import PAGES
+
+    def titles_of(workspace):
+        return {spec.path: spec.title for section in PAGES[workspace].values() for spec in section}
+    assert titles_of(state.DEPENDENCY) == {
+        "app_pages/dependency_overview.py": "Dependency overview",
+        "app_pages/capture.py": "Add or link subjects",
+        "app_pages/graph.py": "Dependency graph",
+        "app_pages/dependencies.py": "Manage dependencies",
+        "app_pages/revalidation.py": "Impact & revalidation",
+        "app_pages/intelligence.py": "Things to review",
+        "app_pages/ask.py": "Ask about dependencies",
+        "app_pages/settings.py": "Settings & privacy",
+    }
+    titles = titles_of(state.STANDARD)
     assert titles == {
         "app_pages/overview.py": "Home",
         "app_pages/capture.py": "Add something to remember",
@@ -132,3 +148,75 @@ def test_graph_is_drawn_in_the_chosen_mode(mode):
     assert 'label="  replaced  ", style=dashed' in dot
     other = "dark" if mode == "light" else "light"
     assert GRAPH_PALETTES[other]["text"] not in dot
+
+
+# ---------------- the interface layer: ui/memorymesh.css with ui.theme.STYLE_TOKENS ----------------
+from ui.theme import STYLE_TOKENS, STYLESHEET, style_sheet  # noqa: E402
+
+CSS = STYLESHEET.read_text(encoding="utf-8")
+
+
+def blend(rgba: str, base: str) -> str:
+    """The solid colour a translucent rgba() surface shows over a solid page colour."""
+    r, g, b, a = (float(x) for x in rgba[rgba.index("(") + 1:-1].split(","))
+    under = [int(base.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4)]
+    return "#" + "".join(f"{round(c * a + u * (1 - a)):02X}" for c, u in zip((r, g, b), under))
+
+
+def test_stylesheet_takes_colours_only_from_the_tokens():
+    assert set(STYLE_TOKENS["light"]) == set(STYLE_TOKENS["dark"])
+    assert not re.search(r"#[0-9A-Fa-f]{3,8}\b|rgba?\(|hsla?\(", CSS)        # every colour is a var(--mm-*)
+    used = set(re.findall(r"var\(--mm-([a-z0-9-]+)\)", CSS))
+    defined = set(STYLE_TOKENS["dark"]) | set(re.findall(r"--mm-([a-z0-9-]+):", CSS))
+    assert used and used <= defined, used - defined
+
+
+def test_stylesheet_is_css_only_with_stable_selectors():
+    lowered = CSS.lower()
+    for forbidden in ("<script", "javascript:", "@import", "url(", "http://", "https://", "expression(",
+                      "st-emotion-cache", "transition: all", "transition:all"):
+        assert forbidden not in lowered, forbidden
+    assert not re.search(r"\.e[0-9a-z]{6,}\b", CSS)                         # no generated emotion classes
+    assert "prefers-reduced-motion: reduce" in CSS and ":focus-visible" in CSS
+    assert "(hover: hover) and (pointer: fine)" in CSS                       # hover effects only with a pointer
+    for mode in MODES:
+        sheet = style_sheet(mode)
+        assert sheet.startswith("<style>") and sheet.endswith("</style>") and sheet.count("<") == 2
+        assert f"--mm-accent:{STYLE_TOKENS[mode]['accent']};" in sheet
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_text_stays_readable_on_glass_surfaces(mode):
+    t, s = THEME[mode], STYLE_TOKENS[mode]
+    for surface in ("surface", "surface-strong", "nav-hover", "nav-active"):
+        solid = blend(s[surface], t["backgroundColor"])
+        assert contrast(t["textColor"], solid) >= 7, (mode, surface, solid)
+        assert contrast(t["linkColor"], solid) >= 4.5, (mode, surface, solid)
+    for end in ("primary-a", "primary-b"):                                   # white label on the gradient
+        assert contrast(s["on-primary"], s[end]) >= 4.5, (mode, end)
+    assert contrast(s["focus"], t["backgroundColor"]) >= 3                    # the focus ring is visible
+    assert contrast(s["accent"], t["backgroundColor"]) >= 3                   # the active-page marker
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_graph_emphasises_the_chosen_node(mode):
+    import networkx as nx
+
+    from ui.graph_view import to_dot
+
+    g = nx.DiGraph()
+    g.add_node("E1", label="Server A", kind="entity")
+    g.add_node("M1", label="M1: 3.12\nproduction\n[active]", kind="memory", status="active")
+    g.add_node("M2", label="M2: 3.11\nproduction\n[historical]", kind="memory", status="historical")
+    g.add_edge("E1", "M1", label="Python version")
+    g.add_edge("M1", "M2", label="replaced", style="dashed")
+    p = GRAPH_PALETTES[mode]
+    plain, chosen = to_dot(g, mode), to_dot(g, mode, "M1")
+    assert "peripheries" not in plain and "penwidth=2.2" not in plain and p["focus_fill"] not in plain
+    m1 = next(line for line in chosen.splitlines() if line.startswith('  "M1" ['))
+    assert "peripheries=2" in m1 and f'color="{p["status"]["active"]}"' in m1   # status colour kept
+    assert m1.rindex(p["focus_fill"]) > m1.index(p["memory_fill"])                 # the tint wins
+    arrows = [line for line in chosen.splitlines() if "->" in line]
+    assert all(f'color="{p["focus"]}"' in line for line in arrows)                 # both arrows touch M1
+    assert contrast(p["text"], p["focus_fill"]) >= 7
+    assert contrast(p["focus"], THEME[mode]["backgroundColor"]) >= 4.5             # highlighted arrow labels

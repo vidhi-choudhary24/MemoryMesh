@@ -5,7 +5,7 @@ import streamlit as st
 from memorymesh import db
 from memorymesh.normalize import attribute_label
 from ui import components as ui
-from ui import state
+from ui import impact, state
 from ui.theme import STATUS_LABELS
 
 LIST_LIMIT = 30
@@ -13,7 +13,7 @@ LIST_LIMIT = 30
 conn = state.conn()
 ui.page_header("Remember", "Everything *you've kept*",
                "Every memory MemoryMesh holds, current and past. Nothing is overwritten: old values stay "
-               "here as history, each with the words it came from.")
+               "here as history, each with the words it came from.", art="memory-timeline")
 
 attributes = [r[0] for r in conn.execute("SELECT DISTINCT attribute FROM memories ORDER BY attribute")]
 source_names = [r[0] for r in conn.execute("SELECT name FROM sources ORDER BY name")]
@@ -54,6 +54,7 @@ heading, view_col = st.columns([3, 1], vertical_alignment="bottom")
 heading.caption(f"{len(rows)} {'MEMORY' if len(rows) == 1 else 'MEMORIES'} · ~ after a date: none was written, "
                 "the date received was used")
 view = view_col.segmented_control("View", ["List", "Table"], default="List", key="library_view",
+                                  format_func=impact.marked("library_view", str, "List"),
                                   label_visibility="collapsed")
 
 if view == "Table":
